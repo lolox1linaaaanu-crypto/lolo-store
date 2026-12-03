@@ -7,7 +7,22 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
-  <!-- Firebase Compat SDKs (optional, falls back to localStorage + BroadcastChannel automatically) -->
+  <!--
+    إعداد Firebase المطلوب لتشغيل مزامنة الحسابات على GitHub Pages:
+    أنشئ مشروعاً في Firebase Console ثم انسخ إعدادات تطبيق الويب والصقها هنا.
+    لا تضع أي مفاتيح خادم أو مفاتيح خاصة هنا؛ إعدادات Web API ليست كلمة مرور.
+  -->
+  <script>
+    window.LOLO_FIREBASE_CONFIG = {
+      apiKey: "",
+      authDomain: "",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: ""
+    };
+  </script>
+  <!-- Firebase SDKs -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <style>
@@ -1573,7 +1588,6 @@
               storeSettings: state.storeSettings,
               categories: state.categories || [],
               products: state.products || [],
-              users: state.users || [],
               tasksConfig: {
                 dailyDayStars: state.tasks.dailyDayStars || getDefaultDailyStars(),
                 inviteRewardStars: getInviteRewardStars(),
@@ -1654,21 +1668,20 @@
               .collection("lolo_users")
               .doc(docKey)
               .set(normalizedRecord, { merge: true })
-              .catch(function () {});
+              .catch(function (err) { console.error("Lolo: failed to save user document:", err); });
 
             firestoreDb
               .collection("lolo_stores")
               .doc(SHARED_DOC_ID)
               .set(
                 {
-                  users: state.users,
                   latestLoggedInUser: normalizedRecord,
                   manualOverrides: state.manualOverrides,
                   updatedAt: Date.now()
                 },
                 { merge: true }
               )
-              .catch(function () {});
+              .catch(function (err) { console.error("Lolo: failed to update shared store metadata:", err); });
           } catch (_) {}
         }
       }
@@ -1717,6 +1730,7 @@
             !FIREBASE_CONFIG.projectId ||
             typeof window.firebase === "undefined"
           ) {
+            console.warn("Lolo cloud sync is disabled. Add the Firebase Web App config in the LOLO_FIREBASE_CONFIG block near the top of this file, enable Firestore, and publish valid Firestore rules.");
             return;
           }
           const app =
@@ -1748,18 +1762,6 @@
                 }
                 if (Array.isArray(remote.categories)) state.categories = remote.categories;
                 if (Array.isArray(remote.products)) state.products = remote.products;
-                if (Array.isArray(remote.users)) {
-                  state.users = remote.users;
-                  const myMatch = remote.users.find(function (u) {
-                    if (state.currentUser.telegramId && u.telegramId === state.currentUser.telegramId) return true;
-                    if (state.currentUser.email && u.email && u.email.toLowerCase() === state.currentUser.email.toLowerCase()) return true;
-                    return false;
-                  });
-                  if (myMatch) {
-                    state.currentUser.stars = Number(myMatch.stars) || 0;
-                    state.currentUser.tier = myMatch.tier || state.currentUser.tier;
-                  }
-                }
                 if (remote.tasksConfig) {
                   if (Array.isArray(remote.tasksConfig.dailyDayStars) && remote.tasksConfig.dailyDayStars.length === 10) {
                     state.tasks.dailyDayStars = remote.tasksConfig.dailyDayStars;
@@ -1800,6 +1802,8 @@
               } finally {
                 isApplyingRemoteSnapshot = false;
               }
+            }, function (err) {
+              console.error("Lolo: cannot read shared store document. Check Firestore rules:", err);
             });
 
           if (state.currentUser && isOwnerEmail(state.currentUser.email)) {
@@ -1822,35 +1826,40 @@
             });
           }
 
+          // The users collection is the single source of truth for registered accounts.
+          // Do not copy users through the shared store document: that document can be stale
+          // on another device and overwrite accounts registered by other visitors.
           firestoreDb.collection("lolo_users").onSnapshot(function (snapshot) {
             try {
-              if (!snapshot || snapshot.empty) return;
               isApplyingRemoteSnapshot = true;
               const cloudUsers = [];
-              snapshot.forEach(function (doc) {
-                if (doc && doc.exists) cloudUsers.push(doc.data());
-              });
-              if (cloudUsers.length > 0) {
-                cloudUsers.sort(function (a, b) {
-                  return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
+              if (snapshot) {
+                snapshot.forEach(function (doc) {
+                  if (doc && doc.exists) cloudUsers.push(doc.data());
                 });
-                state.users = cloudUsers;
-                const myMatch = cloudUsers.find(function (u) {
-                  if (state.currentUser.telegramId && u.telegramId === state.currentUser.telegramId) return true;
-                  if (state.currentUser.email && u.email && u.email.toLowerCase() === state.currentUser.email.toLowerCase()) return true;
-                  return false;
-                });
-                if (myMatch) {
-                  state.currentUser.stars = Number(myMatch.stars) || 0;
-                  state.currentUser.tier = myMatch.tier || state.currentUser.tier;
-                }
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-                renderCurrentView();
               }
-            } catch (_) {
+              cloudUsers.sort(function (a, b) {
+                return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
+              });
+              state.users = cloudUsers;
+              const myMatch = cloudUsers.find(function (u) {
+                if (state.currentUser.telegramId && String(u.telegramId) === String(state.currentUser.telegramId)) return true;
+                if (state.currentUser.email && u.email && u.email.toLowerCase() === state.currentUser.email.toLowerCase()) return true;
+                return false;
+              });
+              if (myMatch) {
+                state.currentUser.stars = Number(myMatch.stars) || 0;
+                state.currentUser.tier = myMatch.tier || state.currentUser.tier;
+              }
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              renderCurrentView();
+            } catch (err) {
+              console.error("Lolo users sync failed:", err);
             } finally {
               isApplyingRemoteSnapshot = false;
             }
+          }, function (err) {
+            console.error("Firestore cannot read lolo_users. Check Firestore rules:", err);
           });
         } catch (_) {
           firestoreDb = null;
