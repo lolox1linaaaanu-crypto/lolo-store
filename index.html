@@ -7,6 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
+  <!-- Firebase Compat SDKs (optional, falls back to localStorage + BroadcastChannel automatically) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <style>
@@ -30,14 +31,11 @@
       --star-gold: #fbbf24;
       --shadow-glow: 0 10px 30px rgba(217, 27, 126, 0.25);
 
-      /* Owner Admin Palette (Deep Forest Green + Dark Burnt Orange) */
+      /* Owner Admin Palette */
       --admin-bg: #05120e;
       --admin-card: rgba(11, 31, 24, 0.92);
       --admin-elevated: rgba(18, 48, 37, 0.95);
       --admin-border: rgba(249, 115, 22, 0.36);
-      --admin-green: #059669;
-      --admin-green-bright: #34d399;
-      --admin-orange: #ea580c;
       --admin-orange-bright: #fb923c;
     }
 
@@ -198,7 +196,7 @@
     }
 
     /* =====================================================================
-       MAIN CONTENT, HERO MATCHING SCREENSHOT, CARDS & BUTTONS
+       MAIN CONTENT, HERO, CARDS & BUTTONS
        ===================================================================== */
     .main-content {
       padding: 16px;
@@ -230,15 +228,15 @@
 
     .hero-top-grid {
       display: grid;
-      grid-template-columns: 116px 1fr;
+      grid-template-columns: 112px 1fr;
       gap: 12px;
       align-items: center;
       margin-bottom: 14px;
     }
 
     .hero-art-box {
-      width: 116px;
-      height: 128px;
+      width: 112px;
+      height: 124px;
       border-radius: 18px;
       background: radial-gradient(circle at 50% 45%, rgba(168, 85, 247, 0.24), rgba(14, 7, 24, 0.65));
       border: 1px solid rgba(255, 255, 255, 0.08);
@@ -247,12 +245,13 @@
       justify-content: center;
       overflow: hidden;
       flex-shrink: 0;
+      font-size: 46px;
     }
 
     .hero-art-box img {
       width: 100%;
       height: 100%;
-      object-fit: contain;
+      object-fit: cover;
       display: block;
     }
 
@@ -459,20 +458,6 @@
       padding: 28px 18px;
       text-align: center;
       background: rgba(15, 8, 24, 0.55);
-    }
-
-    .empty-icon-badge {
-      width: 44px;
-      height: 44px;
-      border-radius: 14px;
-      margin: 0 auto 10px;
-      background: rgba(255, 71, 163, 0.12);
-      border: 1px solid rgba(255, 71, 163, 0.25);
-      color: #ff80c2;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 20px;
     }
 
     .empty-icon {
@@ -831,7 +816,7 @@
     }
 
     /* =====================================================================
-       OWNER ADMIN DASHBOARD (DARK GREEN + DARK ORANGE GLASSMORPHISM)
+       OWNER ADMIN DASHBOARD
        ===================================================================== */
     .admin-shell {
       background:
@@ -979,7 +964,7 @@
     }
 
     /* =====================================================================
-       BOTTOM NAVIGATION BAR (5 TABS MATCHING SCREENSHOT)
+       BOTTOM NAVIGATION BAR (5 TABS)
        ===================================================================== */
     .bottom-nav {
       position: fixed;
@@ -1298,136 +1283,36 @@
       "use strict";
 
       /* ===================================================================
-         CONSTANTS, FIREBASE CLOUD CONFIG & STATE INITIALIZATION
+         CONSTANTS, REAL-TIME SYNC & STATE INITIALIZATION
          =================================================================== */
-      const STORAGE_KEY = "lolo_store_cloud_v5";
+      const STORAGE_KEY = "lolo_store_cloud_v6";
       const TELEGRAM_BOT_USERNAME = "Lolo1m_bot";
       const TELEGRAM_BOT_URL = "https://t.me/" + TELEGRAM_BOT_USERNAME;
       const TELEGRAM_BOT_ID = "9221286484";
       const USERINFO_BOT_URL = "https://t.me/userinfobot";
       const STORE_CHANNEL_URL = "https://t.me/+5ZgrgHg6Lu00OWIy";
 
-      // Owner-only email verification
+      // Owner-only email check
       const OWNER_EMAIL = "alqasimmustafa4@gmail.com";
 
-      // Optional Firebase config (uses localStorage automatically when offline/unconfigured)
       const FIREBASE_CONFIG =
         typeof window.LOLO_FIREBASE_CONFIG !== "undefined" ? window.LOLO_FIREBASE_CONFIG : null;
       const SHARED_DOC_ID = "lolo_global_store_state";
       let firestoreDb = null;
       let isApplyingRemoteSnapshot = false;
 
+      const realtimeChannel =
+        typeof window.BroadcastChannel !== "undefined"
+          ? new BroadcastChannel("lolo_store_realtime_sync")
+          : null;
+
       const TOPUP_PACKAGES = [
         100, 250, 500, 1000, 1500, 2000, 2500,
         3000, 4000, 5000, 7500, 10000, 15000, 20000
       ];
 
-      // القيم الافتراضية لمكافآت المهام (قابلة للتعديل من لوحة تحكم الأدمن)
-      const DEFAULT_INVITE_REWARD_STARS = 15;     // 5 أشخاص يدخلون عبر الرابط المنسوخ = 15 نجمة افتراضياً
-      const DEFAULT_FIRST_BUY_REWARD_STARS = 10; // مهمة الشراء من المتجر = 10 نجوم افتراضياً
-      const DEFAULT_DAILY_STARS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
-
-      let state = null;
-
       function getDefaultDailyStars() {
-        return DEFAULT_DAILY_STARS.slice();
-      }
-
-      function getReferralTargetCount() {
-        return 5;
-      }
-
-      function getInviteRewardStars() {
-        const val = Number(state && state.tasks && state.tasks.inviteRewardStars);
-        return !isNaN(val) && val >= 0 ? val : DEFAULT_INVITE_REWARD_STARS;
-      }
-
-      function getFirstBuyRewardStars() {
-        const val = Number(state && state.tasks && state.tasks.firstPurchaseRewardStars);
-        return !isNaN(val) && val >= 0 ? val : DEFAULT_FIRST_BUY_REWARD_STARS;
-      }
-
-      function getDailyRewardForDay(dayNum) {
-        const idx = Math.max(0, Math.min(9, (Number(dayNum) || 1) - 1));
-        const arr =
-          state && state.tasks && Array.isArray(state.tasks.dailyDayStars) && state.tasks.dailyDayStars.length === 10
-            ? state.tasks.dailyDayStars
-            : DEFAULT_DAILY_STARS;
-        const val = Number(arr[idx]);
-        return !isNaN(val) && val >= 0 ? val : idx + 1;
-      }
-
-      function getVisitorDeviceKey() {
-        try {
-          const existing = localStorage.getItem("lolo_visitor_key_v1");
-          if (existing) return existing;
-          const generated = "vis_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10);
-          localStorage.setItem("lolo_visitor_key_v1", generated);
-          return generated;
-        } catch (_) {
-          return "vis_session_" + Math.random().toString(36).slice(2, 10);
-        }
-      }
-
-      function extractReferralCodeFromLocation() {
-        try {
-          const params = new URLSearchParams(window.location.search || "");
-          const queryRef = (params.get("ref") || "").trim();
-          if (queryRef) return queryRef;
-
-          const hashStr = String(window.location.hash || "");
-          const hashMatch = hashStr.match(/[#&?]ref=([^&]+)/i);
-          if (hashMatch && hashMatch[1]) {
-            return decodeURIComponent(hashMatch[1]).trim();
-          }
-        } catch (_) {}
-        return "";
-      }
-
-      function buildShareReferralLink() {
-        try {
-          const refCode = encodeURIComponent(
-            (state &&
-              state.currentUser &&
-              (state.currentUser.telegramId || state.currentUser.telegram || state.currentUser.name)) ||
-              getVisitorDeviceKey()
-          );
-          const url = new URL(window.location.href);
-          url.searchParams.set("ref", refCode);
-          return url.toString();
-        } catch (_) {
-          return TELEGRAM_BOT_URL + "?start=ref_lolo";
-        }
-      }
-
-      function trackIncomingReferralFromUrl() {
-        try {
-          const refParam = extractReferralCodeFromLocation();
-          if (!refParam || !state) return;
-
-          const visitorKey = getVisitorDeviceKey();
-          const seenKey = "lolo_counted_ref_" + encodeURIComponent(refParam);
-          if (localStorage.getItem(seenKey)) return;
-
-          localStorage.setItem(seenKey, visitorKey);
-          state.tasks = state.tasks || {};
-          state.tasks.referralEntries = Array.isArray(state.tasks.referralEntries)
-            ? state.tasks.referralEntries
-            : [];
-          state.tasks.referralEntries.push({
-            id: "ref-" + Date.now() + "-" + Math.random().toString(36).slice(2, 7),
-            refCode: refParam,
-            visitorKey: visitorKey,
-            enteredAt: new Date().toLocaleString("ar-EG")
-          });
-
-          const target = getReferralTargetCount();
-          const currentCount = Number(state.tasks.invitedFriends) || 0;
-          if (currentCount < target) {
-            state.tasks.invitedFriends = currentCount + 1;
-          }
-          saveState();
-        } catch (_) {}
+        return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
       }
 
       function isOwnerEmail(emailStr) {
@@ -1457,26 +1342,13 @@
             subtitle: "متجرك داخل تيليجرام • الدفع بالنجوم ⭐",
             heroPill: "⚡ تجربة تسوق سريعة داخل تيليجرام",
             heroTitle: "شاهد و تدلع حياتي 💋",
-            heroDesc: "منتجات مختارة، اشتراكات أقسام وعضويات VIP — الدفع حصرياً بالنجوم.",
-            heroImageUrl: "",
+            heroDesc: "منتجات مختارة، اشتراكات أقسام وعضويات VIP — الدفع حصرياً بالنجوم ⭐.",
+            heroArtUrl: "",
             searchPlaceholder: "ابحث عن منتج...",
-            searchBtnText: "بحث",
-            browseBtnText: "تصفّح المتجر ←",
-            earnStarsBtnText: "☆ اكسب نجوم",
+            browseBtnText: "تصفح المتجر ←",
+            earnBtnText: "⭐ اكسب نجوم",
             categoriesTitle: "أقسام المتجر",
-            categoriesSubtitle: "اختر القسم الذي يناسبك",
-            viewAllText: "عرض الكل ←",
-            emptyCategoriesTitle: "لا توجد أقسام بعد",
-            emptyCategoriesDesc: "يمكن إضافة الأقسام وتحديد صورها واشتراكاتها الشهرية أو السنوية من لوحة التحكم.",
-            emptyProductsTitle: "المتجر فارغ حالياً أو لا توجد منتجات مطابقة",
-            emptyProductsDesc: "الدفع متاح حصرياً بالنجوم ⭐ عند إضافة المنتجات من المتجر.",
-            statPaymentIcon: "⚡",
-            statPaymentValue: "بالنجوم",
-            statPaymentLabel: "طريقة الدفع",
-            statStarsIcon: "☆",
-            statStarsLabel: "رصيد النجوم",
-            statUsersIcon: "👥",
-            statUsersLabel: "عضو في المتجر",
+            categoriesSub: "اختر القسم الذي يناسبك",
             logoUrl: "",
             colors: {
               bgPrimary: "#09050e",
@@ -1509,24 +1381,15 @@
           tasks: {
             dailyClaimedDays: [],
             dailyLastClaim: "",
-            dailyRewardStars: 0,
             dailyDayStars: getDefaultDailyStars(),
             invitedFriends: 0,
-            referralEntries: [],
-            inviteRewardStars: DEFAULT_INVITE_REWARD_STARS,
+            inviteRewardStars: 15,
             invitedRewardClaimed: false,
             firstPurchaseDone: false,
-            firstPurchaseRewardStars: DEFAULT_FIRST_BUY_REWARD_STARS,
+            firstPurchaseRewardStars: 10,
             firstPurchaseRewardClaimed: false,
             customTasks: [
-              {
-                id: "task-1",
-                title: "استكشاف قسم المظاهر والعضويات",
-                description: "تصفح المظاهر والعضويات داخل حسابك ثم اضغط إتمام.",
-                reward: 5,
-                completed: false,
-                active: true
-              }
+              { id: "task-1", title: "استكشاف قسم المظاهر والعضويات", reward: 0, completed: false, active: true }
             ]
           },
           topUpRequests: [],
@@ -1535,9 +1398,7 @@
             useManualSales: false,
             manualSalesStars: 0,
             useManualUsers: false,
-            manualUsersCount: 0,
-            useManualStarsBalance: false,
-            manualStarsBalance: 0
+            manualUsersCount: 0
           },
           starsStats: {
             distributed: 0,
@@ -1598,63 +1459,44 @@
             tempProductMediaType: "",
             tempCategoryImage: "",
             tempSiteLogo: "",
-            tempHeroImage: "",
+            tempHeroArt: "",
             tempAdImage: "",
             userSearchQuery: ""
           }
         };
       }
 
-      state = getDefaultState();
+      let state = getDefaultState();
 
       function mergeIncomingState(parsed) {
         const def = getDefaultState();
-        const safeParsed = parsed && typeof parsed === "object" ? parsed : {};
-        const mergedTasks = {
-          ...def.tasks,
-          ...(safeParsed.tasks || {}),
-          dailyDayStars:
-            safeParsed.tasks && Array.isArray(safeParsed.tasks.dailyDayStars) && safeParsed.tasks.dailyDayStars.length === 10
-              ? safeParsed.tasks.dailyDayStars.map(function (n, idx) {
-                  const num = Number(n);
-                  return !isNaN(num) && num >= 0 ? num : idx + 1;
-                })
-              : getDefaultDailyStars(),
-          inviteRewardStars:
-            safeParsed.tasks && safeParsed.tasks.inviteRewardStars !== undefined
-              ? Number(safeParsed.tasks.inviteRewardStars)
-              : DEFAULT_INVITE_REWARD_STARS,
-          firstPurchaseRewardStars:
-            safeParsed.tasks && safeParsed.tasks.firstPurchaseRewardStars !== undefined
-              ? Number(safeParsed.tasks.firstPurchaseRewardStars)
-              : DEFAULT_FIRST_BUY_REWARD_STARS,
-          referralEntries:
-            safeParsed.tasks && Array.isArray(safeParsed.tasks.referralEntries) ? safeParsed.tasks.referralEntries : [],
-          customTasks:
-            safeParsed.tasks && Array.isArray(safeParsed.tasks.customTasks)
-              ? safeParsed.tasks.customTasks
-              : def.tasks.customTasks
-        };
-
         const merged = {
           ...def,
-          ...safeParsed,
-          announcement: { ...def.announcement, ...(safeParsed.announcement || {}) },
-          telegramGate: { ...def.telegramGate, ...(safeParsed.telegramGate || {}) },
+          ...parsed,
+          announcement: { ...def.announcement, ...(parsed.announcement || {}) },
+          telegramGate: { ...def.telegramGate, ...(parsed.telegramGate || {}) },
           storeSettings: {
             ...def.storeSettings,
-            ...(safeParsed.storeSettings || {}),
+            ...(parsed.storeSettings || {}),
             colors: {
               ...def.storeSettings.colors,
-              ...((safeParsed.storeSettings && safeParsed.storeSettings.colors) || {})
+              ...((parsed.storeSettings && parsed.storeSettings.colors) || {})
             }
           },
-          currentUser: { ...def.currentUser, ...(safeParsed.currentUser || {}) },
-          tasks: mergedTasks,
-          manualOverrides: { ...def.manualOverrides, ...(safeParsed.manualOverrides || {}) },
-          starsStats: { ...def.starsStats, ...(safeParsed.starsStats || {}) },
-          vipConfig: { ...def.vipConfig, ...(safeParsed.vipConfig || {}) },
-          ui: { ...def.ui, ...(safeParsed.ui || {}) }
+          currentUser: { ...def.currentUser, ...(parsed.currentUser || {}) },
+          tasks: {
+            ...def.tasks,
+            ...(parsed.tasks || {}),
+            dailyDayStars:
+              Array.isArray(parsed.tasks && parsed.tasks.dailyDayStars) &&
+              parsed.tasks.dailyDayStars.length === 10
+                ? parsed.tasks.dailyDayStars
+                : def.tasks.dailyDayStars
+          },
+          manualOverrides: { ...def.manualOverrides, ...(parsed.manualOverrides || {}) },
+          starsStats: { ...def.starsStats, ...(parsed.starsStats || {}) },
+          vipConfig: { ...def.vipConfig, ...(parsed.vipConfig || {}) },
+          ui: { ...def.ui, ...(parsed.ui || {}) }
         };
 
         merged.isOwner = Boolean(
@@ -1671,11 +1513,30 @@
             return;
           }
           const parsed = JSON.parse(raw);
-          state = mergeIncomingState(parsed);
+          state = mergeIncomingState(parsed || {});
         } catch (err) {
-          console.error("Failed to load persisted state:", err);
+          console.error("Failed to load state:", err);
           state = getDefaultState();
         }
+      }
+
+      function getDailyRewardForDay(dayNum) {
+        const arr =
+          state.tasks && Array.isArray(state.tasks.dailyDayStars) && state.tasks.dailyDayStars.length === 10
+            ? state.tasks.dailyDayStars
+            : getDefaultDailyStars();
+        const val = Number(arr[dayNum - 1]);
+        return isNaN(val) ? dayNum : Math.max(0, val);
+      }
+
+      function getInviteRewardStars() {
+        const v = Number(state.tasks && state.tasks.inviteRewardStars);
+        return isNaN(v) ? 15 : Math.max(0, v);
+      }
+
+      function getFirstBuyRewardStars() {
+        const v = Number(state.tasks && state.tasks.firstPurchaseRewardStars);
+        return isNaN(v) ? 10 : Math.max(0, v);
       }
 
       function saveState() {
@@ -1685,6 +1546,9 @@
             state.currentUser && state.currentUser.loggedIn && isOwnerEmail(state.currentUser.email)
           );
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          if (realtimeChannel && !isApplyingRemoteSnapshot) {
+            realtimeChannel.postMessage({ type: "STATE_UPDATED", ts: Date.now() });
+          }
         } catch (err) {
           console.warn("Storage write warning:", err);
         }
@@ -1717,7 +1581,47 @@
         }
       }
 
+      function syncUserRecordToCloud(userObj) {
+        if (!firestoreDb || !userObj || !userObj.id) return;
+        try {
+          firestoreDb
+            .collection("lolo_users")
+            .doc(String(userObj.id))
+            .set({ ...userObj, updatedAt: Date.now() }, { merge: true })
+            .catch(function () {});
+        } catch (_) {}
+      }
+
       function initFirebaseCloudSync() {
+        if (realtimeChannel) {
+          realtimeChannel.onmessage = function (ev) {
+            if (!ev || !ev.data || ev.data.type !== "STATE_UPDATED") return;
+            try {
+              isApplyingRemoteSnapshot = true;
+              loadState();
+              applyThemeColors();
+              renderCurrentView();
+            } catch (_) {
+            } finally {
+              isApplyingRemoteSnapshot = false;
+            }
+          };
+        }
+
+        window.addEventListener("storage", function (ev) {
+          if (ev && ev.key === STORAGE_KEY) {
+            try {
+              isApplyingRemoteSnapshot = true;
+              loadState();
+              applyThemeColors();
+              renderCurrentView();
+            } catch (_) {
+            } finally {
+              isApplyingRemoteSnapshot = false;
+            }
+          }
+        });
+
         try {
           if (
             !FIREBASE_CONFIG ||
@@ -1756,7 +1660,18 @@
                 }
                 if (Array.isArray(remote.categories)) state.categories = remote.categories;
                 if (Array.isArray(remote.products)) state.products = remote.products;
-                if (Array.isArray(remote.users)) state.users = remote.users;
+                if (Array.isArray(remote.users)) {
+                  state.users = remote.users;
+                  const myMatch = remote.users.find(function (u) {
+                    if (state.currentUser.telegramId && u.telegramId === state.currentUser.telegramId) return true;
+                    if (state.currentUser.email && u.email && u.email.toLowerCase() === state.currentUser.email.toLowerCase()) return true;
+                    return false;
+                  });
+                  if (myMatch) {
+                    state.currentUser.stars = Number(myMatch.stars) || 0;
+                    state.currentUser.tier = myMatch.tier || state.currentUser.tier;
+                  }
+                }
                 if (remote.tasksConfig) {
                   if (Array.isArray(remote.tasksConfig.dailyDayStars) && remote.tasksConfig.dailyDayStars.length === 10) {
                     state.tasks.dailyDayStars = remote.tasksConfig.dailyDayStars;
@@ -1797,9 +1712,63 @@
                 isApplyingRemoteSnapshot = false;
               }
             });
+
+          firestoreDb.collection("lolo_users").onSnapshot(function (snapshot) {
+            try {
+              if (!snapshot || snapshot.empty) return;
+              isApplyingRemoteSnapshot = true;
+              const cloudUsers = [];
+              snapshot.forEach(function (doc) {
+                if (doc && doc.exists) cloudUsers.push(doc.data());
+              });
+              if (cloudUsers.length > 0) {
+                cloudUsers.sort(function (a, b) {
+                  return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
+                });
+                state.users = cloudUsers;
+                const myMatch = cloudUsers.find(function (u) {
+                  if (state.currentUser.telegramId && u.telegramId === state.currentUser.telegramId) return true;
+                  if (state.currentUser.email && u.email && u.email.toLowerCase() === state.currentUser.email.toLowerCase()) return true;
+                  return false;
+                });
+                if (myMatch) {
+                  state.currentUser.stars = Number(myMatch.stars) || 0;
+                  state.currentUser.tier = myMatch.tier || state.currentUser.tier;
+                }
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                renderCurrentView();
+              }
+            } catch (_) {
+            } finally {
+              isApplyingRemoteSnapshot = false;
+            }
+          });
         } catch (_) {
           firestoreDb = null;
         }
+      }
+
+      /* ===================================================================
+         REFERRAL TRACKING (?ref= or #ref=)
+         =================================================================== */
+      function trackIncomingReferralFromUrl() {
+        try {
+          const urlParams = new URLSearchParams(window.location.search || "");
+          let refCode = urlParams.get("ref") || "";
+          if (!refCode && window.location.hash && window.location.hash.indexOf("ref=") !== -1) {
+            const hashPart = window.location.hash.split("ref=")[1] || "";
+            refCode = decodeURIComponent(hashPart.split("&")[0] || "");
+          }
+          refCode = String(refCode || "").trim();
+          if (!refCode) return;
+
+          const visitorMarker = "lolo_ref_counted_" + refCode;
+          if (localStorage.getItem(visitorMarker)) return;
+          localStorage.setItem(visitorMarker, "1");
+
+          state.tasks.invitedFriends = Math.min(5, (Number(state.tasks.invitedFriends) || 0) + 1);
+          saveState();
+        } catch (_) {}
       }
 
       /* ===================================================================
@@ -1820,22 +1789,18 @@
       }
 
       function openActionModal(title, htmlContent) {
-        try {
-          const modal = document.getElementById("actionModal");
-          const titleEl = document.getElementById("actionModalTitle");
-          const bodyEl = document.getElementById("actionModalBody");
-          if (!modal || !titleEl || !bodyEl) return;
-          titleEl.textContent = title;
-          bodyEl.innerHTML = htmlContent;
-          modal.classList.add("open");
-        } catch (_) {}
+        const modal = document.getElementById("actionModal");
+        const titleEl = document.getElementById("actionModalTitle");
+        const bodyEl = document.getElementById("actionModalBody");
+        if (!modal || !titleEl || !bodyEl) return;
+        titleEl.textContent = title;
+        bodyEl.innerHTML = htmlContent;
+        modal.classList.add("open");
       }
 
       function closeActionModal() {
-        try {
-          const modal = document.getElementById("actionModal");
-          if (modal) modal.classList.remove("open");
-        } catch (_) {}
+        const modal = document.getElementById("actionModal");
+        if (modal) modal.classList.remove("open");
       }
 
       function escapeHtml(str) {
@@ -1865,9 +1830,7 @@
             window.location.href = USERINFO_BOT_URL;
           }
         } catch (_) {
-          try {
-            window.location.href = USERINFO_BOT_URL;
-          } catch (__) {}
+          window.location.href = USERINFO_BOT_URL;
         }
       }
 
@@ -1914,7 +1877,7 @@
             user.tier = state.currentUser.tier || user.tier || "عادي";
           } else {
             user = {
-              id: "usr-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+              id: "usr-" + (tgId || Date.now() + "-" + Math.floor(Math.random() * 1000)),
               name: ownerName,
               telegram: tgHandle || "@مستخدم",
               telegramId: tgId || "غير محدد",
@@ -1926,6 +1889,7 @@
             };
             state.users.unshift(user);
           }
+          syncUserRecordToCloud(user);
           return user;
         } catch (_) {
           return null;
@@ -1933,162 +1897,149 @@
       }
 
       function readFileAsDataUrl(fileInput, callback) {
-        try {
-          if (!fileInput || !fileInput.files || !fileInput.files[0]) return;
-          const file = fileInput.files[0];
-          const reader = new FileReader();
-          reader.onload = function (ev) {
-            callback(ev.target && ev.target.result ? String(ev.target.result) : "", file.type || "");
-          };
-          reader.onerror = function () {
-            showToast("تعذر قراءة الملف المحدد", "error");
-          };
-          reader.readAsDataURL(file);
-        } catch (_) {
-          showToast("تعذر تحميل الملف", "error");
-        }
+        if (!fileInput || !fileInput.files || !fileInput.files[0]) return;
+        const file = fileInput.files[0];
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          callback(ev.target && ev.target.result ? String(ev.target.result) : "", file.type || "");
+        };
+        reader.onerror = function () {
+          showToast("تعذر قراءة الملف المحدد", "error");
+        };
+        reader.readAsDataURL(file);
       }
 
       /* ===================================================================
          THEME & MANDATORY ANNOUNCEMENT GATE
          =================================================================== */
       function applyThemeColors() {
-        try {
-          const root = document.documentElement;
-          const c = (state && state.storeSettings && state.storeSettings.colors) || {};
-          root.style.setProperty("--bg-primary", c.bgPrimary || "#09050e");
-          root.style.setProperty("--bg-card", c.bgCard || "#180d24");
-          root.style.setProperty("--accent-primary", c.accentPrimary || "#d91b7e");
-          root.style.setProperty("--accent-secondary", c.accentSecondary || "#ff47a3");
-          root.style.setProperty(
-            "--btn-gradient",
-            "linear-gradient(135deg, " +
-              (c.btnGradientStart || "#c2146c") +
-              " 0%, " +
-              (c.btnGradientEnd || "#ff3b9a") +
-              " 100%)"
-          );
+        const root = document.documentElement;
+        const c = (state.storeSettings && state.storeSettings.colors) || {};
+        root.style.setProperty("--bg-primary", c.bgPrimary || "#09050e");
+        root.style.setProperty("--bg-card", c.bgCard || "#180d24");
+        root.style.setProperty("--accent-primary", c.accentPrimary || "#d91b7e");
+        root.style.setProperty("--accent-secondary", c.accentSecondary || "#ff47a3");
+        root.style.setProperty(
+          "--btn-gradient",
+          "linear-gradient(135deg, " +
+            (c.btnGradientStart || "#c2146c") +
+            " 0%, " +
+            (c.btnGradientEnd || "#ff3b9a") +
+            " 100%)"
+        );
 
-          const headerName = document.getElementById("headerStoreName");
-          const headerSub = document.getElementById("headerStoreSub");
-          const headerLogo = document.getElementById("headerLogoBox");
-          const cartCountEl = document.getElementById("headerCartCount");
+        const headerName = document.getElementById("headerStoreName");
+        const headerSub = document.getElementById("headerStoreSub");
+        const headerLogo = document.getElementById("headerLogoBox");
+        const cartCountEl = document.getElementById("headerCartCount");
 
-          const s = state.storeSettings || {};
-          if (headerName) headerName.textContent = s.name || "متجر Lolo 🎀🍑";
-          if (headerSub) headerSub.textContent = s.subtitle || "متجرك داخل تيليجرام • الدفع بالنجوم ⭐";
-          if (headerLogo) {
-            if (s.logoUrl) {
-              headerLogo.innerHTML = '<img src="' + escapeHtml(s.logoUrl) + '" alt="شعار المتجر" />';
-            } else {
-              headerLogo.textContent = (s.name || "L").trim().charAt(0).toUpperCase() || "L";
-            }
+        if (headerName) headerName.textContent = state.storeSettings.name || "متجر Lolo 🎀🍑";
+        if (headerSub) headerSub.textContent = state.storeSettings.subtitle || "متجرك داخل تيليجرام • الدفع بالنجوم ⭐";
+        if (headerLogo) {
+          if (state.storeSettings.logoUrl) {
+            headerLogo.innerHTML = '<img src="' + escapeHtml(state.storeSettings.logoUrl) + '" alt="شعار المتجر" />';
+          } else {
+            headerLogo.textContent = (state.storeSettings.name || "L").trim().charAt(0).toUpperCase() || "L";
           }
-          if (cartCountEl) {
-            const totalQty = (state.cart || []).reduce(function (sum, item) {
-              return sum + (Number(item.qty) || 1);
-            }, 0);
-            cartCountEl.textContent = String(totalQty);
-          }
-          document.title = s.name || "متجر Lolo 🎀🍑";
-        } catch (_) {}
+        }
+        if (cartCountEl) {
+          const totalQty = (state.cart || []).reduce(function (sum, item) {
+            return sum + (Number(item.qty) || 1);
+          }, 0);
+          cartCountEl.textContent = String(totalQty);
+        }
+        document.title = state.storeSettings.name || "متجر Lolo 🎀🍑";
       }
 
       function syncMandatoryAnnouncementModal() {
-        try {
-          const modal = document.getElementById("mandatoryAdModal");
-          const titleEl = document.getElementById("adModalTitle");
-          const bodyEl = document.getElementById("adModalBody");
-          const imgBox = document.getElementById("adImageContainer");
-          if (!modal) return;
+        const modal = document.getElementById("mandatoryAdModal");
+        const titleEl = document.getElementById("adModalTitle");
+        const bodyEl = document.getElementById("adModalBody");
+        const imgBox = document.getElementById("adImageContainer");
+        if (!modal) return;
 
-          const hasHandle = Boolean(state.telegramGate && state.telegramGate.enteredHandle);
-          const hasValidId = Boolean(
-            state.telegramGate && normalizeTelegramId(state.telegramGate.enteredTelegramId)
-          );
-          const shouldShow = Boolean(
-            state.announcement && state.announcement.active && (!state.adAccepted || !hasHandle || !hasValidId)
-          );
+        const hasHandle = Boolean(state.telegramGate && state.telegramGate.enteredHandle);
+        const hasValidId = Boolean(
+          state.telegramGate && normalizeTelegramId(state.telegramGate.enteredTelegramId)
+        );
+        const shouldShow = Boolean(
+          state.announcement && state.announcement.active && (!state.adAccepted || !hasHandle || !hasValidId)
+        );
 
-          if (titleEl) titleEl.textContent = state.announcement.title || "إعلان إلزامي";
-          if (bodyEl) bodyEl.textContent = state.announcement.text || "";
-          if (imgBox) {
-            if (state.announcement.imageUrl) {
-              imgBox.innerHTML =
-                '<img src="' +
-                escapeHtml(state.announcement.imageUrl) +
-                '" alt="صورة الإعلان" style="width:100%;max-height:170px;object-fit:cover;display:block;" />';
-              imgBox.classList.remove("hidden");
-            } else {
-              imgBox.innerHTML = "";
-              imgBox.classList.add("hidden");
-            }
+        if (titleEl) titleEl.textContent = state.announcement.title || "إعلان إلزامي";
+        if (bodyEl) bodyEl.textContent = state.announcement.text || "";
+        if (imgBox) {
+          if (state.announcement.imageUrl) {
+            imgBox.innerHTML =
+              '<img src="' +
+              escapeHtml(state.announcement.imageUrl) +
+              '" alt="صورة الإعلان" style="width:100%;max-height:170px;object-fit:cover;display:block;" />';
+            imgBox.classList.remove("hidden");
+          } else {
+            imgBox.innerHTML = "";
+            imgBox.classList.add("hidden");
           }
+        }
 
-          modal.classList.toggle("open", shouldShow);
-        } catch (_) {}
+        modal.classList.toggle("open", shouldShow);
       }
 
       function handleAcceptMandatoryAd() {
-        try {
-          const inputEl = document.getElementById("entryTelegramInput");
-          const idInputEl = document.getElementById("entryTelegramIdInput");
-          const errEl = document.getElementById("entryGateError");
-          const rawHandle = inputEl ? inputEl.value.trim() : "";
-          const rawId = idInputEl ? idInputEl.value.trim() : "";
-          const validTgId = normalizeTelegramId(rawId);
+        const inputEl = document.getElementById("entryTelegramInput");
+        const idInputEl = document.getElementById("entryTelegramIdInput");
+        const errEl = document.getElementById("entryGateError");
+        const rawHandle = inputEl ? inputEl.value.trim() : "";
+        const rawId = idInputEl ? idInputEl.value.trim() : "";
+        const validTgId = normalizeTelegramId(rawId);
 
-          if (!rawHandle) {
-            if (errEl) {
-              errEl.textContent = "يرجى كتابة اسمك أو يوزر حسابك داخل تيليجرام قبل الضغط على أوافق وأتابع.";
-              errEl.classList.remove("hidden");
-            }
-            showToast("اكتب الاسم أو يوزر تيليجرام أولاً", "error");
-            return;
+        if (!rawHandle) {
+          if (errEl) {
+            errEl.textContent = "يرجى كتابة اسمك أو يوزر حسابك داخل تيليجرام قبل الضغط على أوافق وأتابع.";
+            errEl.classList.remove("hidden");
           }
-
-          if (!validTgId) {
-            if (errEl) {
-              errEl.textContent = "يرجى إدخال Telegram ID صحيح (أرقام فقط) لحسابك داخل تيليجرام.";
-              errEl.classList.remove("hidden");
-            }
-            showToast("أدخل أيدي حسابك الرقمي في تيليجرام أولاً", "error");
-            return;
-          }
-
-          const formatted = normalizeTelegramHandle(rawHandle);
-          state.adAccepted = true;
-          state.telegramGate.enteredHandle = formatted;
-          state.telegramGate.enteredTelegramId = validTgId;
-          state.telegramGate.enteredAt = new Date().toLocaleString("ar-EG");
-          state.currentUser.telegram = formatted;
-          state.currentUser.telegramId = validTgId;
-          if (!state.currentUser.name || state.currentUser.name === "زائر المتجر") {
-            state.currentUser.name = rawHandle.replace(/^@+/, "");
-          }
-
-          recordRegisteredUser({
-            name: state.currentUser.name,
-            telegram: formatted,
-            telegramId: validTgId,
-            email: state.currentUser.email
-          });
-
-          if (errEl) errEl.classList.add("hidden");
-          saveState();
-          syncMandatoryAnnouncementModal();
-          showToast("تم تسجيل " + formatted + " والأيدي (" + validTgId + ") بنجاح", "success");
-          renderCurrentView();
-        } catch (_) {
-          showToast("تعذر حفظ بيانات الدخول", "error");
+          showToast("اكتب الاسم أو يوزر تيليجرام أولاً", "error");
+          return;
         }
+
+        if (!validTgId) {
+          if (errEl) {
+            errEl.textContent = "يرجى إدخال Telegram ID صحيح (أرقام فقط) لحسابك داخل تيليجرام.";
+            errEl.classList.remove("hidden");
+          }
+          showToast("أدخل أيدي حسابك الرقمي في تيليجرام أولاً", "error");
+          return;
+        }
+
+        const formatted = normalizeTelegramHandle(rawHandle);
+        state.adAccepted = true;
+        state.telegramGate.enteredHandle = formatted;
+        state.telegramGate.enteredTelegramId = validTgId;
+        state.telegramGate.enteredAt = new Date().toLocaleString("ar-EG");
+        state.currentUser.telegram = formatted;
+        state.currentUser.telegramId = validTgId;
+        if (!state.currentUser.name || state.currentUser.name === "زائر المتجر") {
+          state.currentUser.name = rawHandle.replace(/^@+/, "");
+        }
+
+        recordRegisteredUser({
+          name: state.currentUser.name,
+          telegram: formatted,
+          telegramId: validTgId,
+          email: state.currentUser.email
+        });
+
+        if (errEl) errEl.classList.add("hidden");
+        saveState();
+        syncMandatoryAnnouncementModal();
+        showToast("تم تسجيل " + formatted + " والأيدي (" + validTgId + ") بنجاح", "success");
+        renderCurrentView();
       }
 
       /* ===================================================================
          CATEGORY SUBSCRIPTIONS
          =================================================================== */
       function hasActiveCategorySubscription(categoryId) {
-        const subs = (state.currentUser && state.currentUser.categorySubscriptions) || [];
+        const subs = state.currentUser.categorySubscriptions || [];
         const now = Date.now();
         return subs.some(function (s) {
           return s.categoryId === categoryId && (!s.expiresAt || s.expiresAt > now);
@@ -2116,9 +2067,7 @@
             "</div>" +
             '<button type="button" class="btn btn-primary btn-block" id="confirmCatSubBtn">⭐ دفع ' +
             price +
-            " نجمة وتفعيل الاشتراك (" +
-            (category.billingCycle === "YEARLY" ? "سنوي" : "شهري") +
-            ")</button>"
+            " نجمة وتفعيل الاشتراك</button>"
         );
 
         const confirmBtn = document.getElementById("confirmCatSubBtn");
@@ -2241,7 +2190,7 @@
               "<tr>" +
               "<td>" + escapeHtml(it.name || "منتج") + "</td>" +
               "<td>" + qty + "</td>" +
-              "<td>" + formatStarsAmount(lineTotal) + " ⭐</td>" +
+              "<td>" + formatStarsAmount(lineTotal) + "</td>" +
               "</tr>"
             );
           })
@@ -2249,13 +2198,13 @@
 
         return (
           '<div class="invoice-paper">' +
-          '<div style="text-align:center;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.12);">' +
+          '<div style="text-align:center;">' +
           '<div style="font-size:15px;font-weight:900;">🧾 نظام الفواتير الإلكتروني</div>' +
-          '<div style="font-size:13px;font-weight:800;color:#ff99cc;margin-top:2px;">Lolo Store 🎀🍑</div>' +
+          '<div style="font-size:14px;font-weight:800;color:#ff99cc;">Lolo Store 🎀🍑</div>' +
           "</div>" +
           '<div class="invoice-section-title">معلومات الفاتورة</div>' +
           "<div>• رقم الفاتورة: <strong>" + escapeHtml(order.invoiceId || "LOLO-000001") + "</strong></div>" +
-          "<div>• تاريخ إصدار الفاتورة: <strong>" + escapeHtml(order.createdAt || new Date().toLocaleString("ar-EG")) + "</strong></div>" +
+          "<div>• تاريخ إصدار الفاتورة: <strong>" + escapeHtml(order.createdAt || "") + "</strong></div>" +
           "<div>• حالة الفاتورة: <strong>" + escapeHtml(order.status || "مدفوعة") + "</strong></div>" +
           '<div class="invoice-section-title">معلومات العميل</div>' +
           "<div>• اسم العميل: <strong>" + escapeHtml(order.buyerName || "عميل المتجر") + "</strong></div>" +
@@ -2266,43 +2215,52 @@
           "<thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th></tr></thead>" +
           "<tbody>" + tableRows + "</tbody>" +
           "</table>" +
-          '<div style="display:flex;justify-content:space-between;"><span>المجموع الفرعي:</span><strong>' + formatStarsAmount(subtotal) + " ⭐</strong></div>" +
-          '<div style="display:flex;justify-content:space-between;color:#6ee7b7;"><span>الخصم:</span><strong>' + formatStarsAmount(discountAmt) + " ⭐</strong></div>" +
-          '<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:900;border-top:1px solid rgba(255,255,255,0.14);padding-top:6px;"><span>الإجمالي النهائي:</span><span style="color:var(--star-gold);">' + formatStarsAmount(finalTotal) + " ⭐</span></div>" +
+          '<div style="display:flex;justify-content:space-between;"><span>المجموع الفرعي:</span><strong>' + formatStarsAmount(subtotal) + "</strong></div>" +
+          '<div style="display:flex;justify-content:space-between;"><span>الخصم:</span><strong>' + formatStarsAmount(discountAmt) + "</strong></div>" +
+          '<div style="display:flex;justify-content:space-between;color:var(--star-gold);font-size:13px;"><span>الإجمالي النهائي:</span><strong>' + formatStarsAmount(finalTotal) + "</strong></div>" +
           '<div class="invoice-section-title">معلومات الدفع</div>' +
           "<div>• طريقة الدفع: <strong>Telegram Stars</strong></div>" +
           "<div>• حالة الدفع: <strong>" + escapeHtml(order.paymentStatus || "ناجح") + "</strong></div>" +
           "<div>• رقم عملية الدفع: <strong>" + escapeHtml(order.transactionId || order.id || "TXN-000000") + "</strong></div>" +
           '<div class="invoice-section-title">تأكيد الفاتورة</div>' +
-          '<p style="color:var(--text-muted);line-height:1.55;">نؤكد أن هذه الفاتورة صادرة إلكترونياً من متجر Lolo، وتحتوي على تفاصيل الطلب والدفع الخاصة بالعميل.</p>' +
-          '<div style="text-align:center;margin-top:4px;font-weight:800;">شكراً لثقتك بنا! 🎀</div>' +
-          '<div style="text-align:center;font-weight:900;color:#ff99cc;">Lolo Store 🍑<br/><span style="font-size:11px;font-weight:600;color:var(--text-muted);">متجرك داخل تيليجرام</span></div>' +
-          '<div style="text-align:center;font-size:11px;color:var(--text-muted);">قناة المتجر: <a href="' + STORE_CHANNEL_URL + '" target="_blank" rel="noopener noreferrer" style="color:var(--accent-secondary);">' + STORE_CHANNEL_URL + "</a></div>" +
+          '<p style="color:var(--text-muted);font-size:11px;">نؤكد أن هذه الفاتورة صادرة إلكترونياً من متجر Lolo، وتحتوي على تفاصيل الطلب والدفع الخاصة بالعميل.</p>' +
+          '<div style="text-align:center;margin-top:4px;">' +
+          '<div style="font-weight:800;">شكراً لثقتك بنا! 🎀</div>' +
+          '<div style="font-weight:800;">Lolo Store 🍑</div>' +
+          '<div style="font-size:11px;color:var(--text-muted);">متجرك داخل تيليجرام</div>' +
+          '<div style="margin-top:4px;font-size:11px;">قناة المتجر: <a href="' +
+          STORE_CHANNEL_URL +
+          '" target="_blank" rel="noopener noreferrer" style="color:var(--accent-secondary);">' +
+          STORE_CHANNEL_URL +
+          "</a></div>" +
           "</div>" +
-          '<div class="form-row-2" style="margin-top:12px;">' +
-          '<button type="button" class="btn btn-secondary btn-sm" id="copyInvoiceTextBtn">📋 نسخ نص الفاتورة</button>' +
-          '<button type="button" class="btn btn-primary btn-sm" id="printInvoiceBtn">🖨️ طباعة / حفظ PDF</button>' +
+          '<div class="form-row-2" style="margin-top:6px;">' +
+          '<button type="button" class="btn btn-primary btn-sm" id="copyInvoiceTextBtn">📋 نسخ الفاتورة</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" id="printInvoiceBtn">🖨️ طباعة / حفظ PDF</button>' +
+          "</div>" +
           "</div>"
         );
       }
 
       function openSingleInvoiceModal(order) {
-        const invCode = order.invoiceId || order.id || "LOLO-000001";
-        openActionModal("🧾 نظام الفواتير الإلكتروني • " + invCode, renderInvoiceSheetHtml(order));
+        if (!order) return;
+        openActionModal("فاتورة إلكترونية • " + (order.invoiceId || "LOLO-000001"), renderInvoiceSheetHtml(order));
 
         const copyBtn = document.getElementById("copyInvoiceTextBtn");
         if (copyBtn) {
           copyBtn.addEventListener("click", function () {
-            const plain = buildPlainInvoiceText(order);
+            const plainText = buildPlainInvoiceText(order);
             try {
               const ta = document.createElement("textarea");
-              ta.value = plain;
+              ta.value = plainText;
               document.body.appendChild(ta);
               ta.select();
               document.execCommand("copy");
               document.body.removeChild(ta);
-            } catch (_) {}
-            showToast("تم نسخ الفاتورة الإلكترونية بالكامل", "success");
+              showToast("تم نسخ نص الفاتورة بنجاح", "success");
+            } catch (_) {
+              showToast("تعذر نسخ الفاتورة تلقائياً", "error");
+            }
           });
         }
 
@@ -2315,60 +2273,25 @@
       }
 
       /* ===================================================================
-         TAB 1: HOME VIEW (الرئيسية مطابقة للتصميم والهيكلة المطلوبة)
+         TAB 1: HOME VIEW (الرئيسية)
          =================================================================== */
-      function getDefaultLoloBagSvgDataUrl() {
-        const svg =
-          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 260">' +
-          '<defs>' +
-          '<linearGradient id="bagGrad" x1="0" y1="0" x2="1" y2="1">' +
-          '<stop offset="0%" stop-color="#8b3dff" stop-opacity="0.72"/>' +
-          '<stop offset="55%" stop-color="#5a1e9c" stop-opacity="0.62"/>' +
-          '<stop offset="100%" stop-color="#2c0d52" stop-opacity="0.78"/>' +
-          "</linearGradient>" +
-          '<linearGradient id="ribbonGrad" x1="0" y1="0" x2="1" y2="1">' +
-          '<stop offset="0%" stop-color="#ff77be"/>' +
-          '<stop offset="100%" stop-color="#e02488"/>' +
-          "</linearGradient>" +
-          "</defs>" +
-          '<path d="M84 82 C84 42, 156 42, 156 82" fill="none" stroke="#ff77be" stroke-width="7" stroke-linecap="round"/>' +
-          '<path d="M54 84 L186 84 L202 226 C203 236, 195 244, 185 244 L55 244 C45 244, 37 236, 38 226 Z" fill="url(#bagGrad)" stroke="rgba(255,155,210,0.55)" stroke-width="2.5"/>' +
-          '<path d="M120 74 C96 54, 72 64, 86 82 C98 92, 114 82, 120 74 Z" fill="url(#ribbonGrad)"/>' +
-          '<path d="M120 74 C144 54, 168 64, 154 82 C142 92, 126 82, 120 74 Z" fill="url(#ribbonGrad)"/>' +
-          '<rect x="108" y="68" width="24" height="16" rx="6" fill="#ff94cc"/>' +
-          '<text x="120" y="168" text-anchor="middle" fill="#f6d8ff" font-family="Georgia, serif" font-style="italic" font-size="34" font-weight="bold">Lolo</text>' +
-          '<circle cx="48" cy="64" r="3" fill="#ffd166"/>' +
-          '<circle cx="196" cy="112" r="2.5" fill="#ff77be"/>' +
-          '<circle cx="62" cy="198" r="2.5" fill="#ffd166"/>' +
-          "</svg>";
-        return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
-      }
-
       function renderHomeView() {
-        const s = state.storeSettings || {};
+        const s = state.storeSettings;
         const displayedUsers = state.manualOverrides.useManualUsers
           ? Number(state.manualOverrides.manualUsersCount) || 0
           : (state.users || []).length;
-        const displayedStars = state.manualOverrides.useManualStarsBalance
-          ? Number(state.manualOverrides.manualStarsBalance) || 0
-          : Number(state.currentUser.stars) || 0;
 
-        const heroImgSrc = s.heroImageUrl || getDefaultLoloBagSvgDataUrl();
+        const heroArtHtml = s.heroArtUrl
+          ? '<img src="' + escapeHtml(s.heroArtUrl) + '" alt="صورة الواجهة" />'
+          : "🎀";
 
         const categories = state.categories || [];
         const categoriesHtml =
           categories.length === 0
             ? '<div class="empty-box">' +
-              '<div class="empty-icon-badge">❖</div>' +
-              '<div class="empty-title">' +
-              escapeHtml(s.emptyCategoriesTitle || "لا توجد أقسام بعد") +
-              "</div>" +
-              '<div class="empty-desc">' +
-              escapeHtml(
-                s.emptyCategoriesDesc ||
-                  "يمكن إضافة الأقسام وتحديد صورها واشتراكاتها الشهرية أو السنوية من لوحة التحكم."
-              ) +
-              "</div>" +
+              '<div class="empty-icon">🗂️</div>' +
+              '<div class="empty-title">لا توجد أقسام بعد</div>' +
+              '<div class="empty-desc">يمكن إضافة الأقسام وتحديد صورها واشتراكاتها الشهرية أو السنوية من لوحة التحكم.</div>' +
               "</div>"
             : '<div class="categories-grid">' +
               categories
@@ -2414,9 +2337,9 @@
         return (
           '<section class="hero-card">' +
           '<div class="hero-top-grid">' +
-          '<div class="hero-art-box"><img src="' +
-          escapeHtml(heroImgSrc) +
-          '" alt="Lolo" /></div>' +
+          '<div class="hero-art-box">' +
+          heroArtHtml +
+          "</div>" +
           '<div class="hero-copy-col">' +
           '<div class="pill-tag">' +
           escapeHtml(s.heroPill || "⚡ تجربة تسوق سريعة داخل تيليجرام") +
@@ -2425,77 +2348,45 @@
           escapeHtml(s.heroTitle || "شاهد و تدلع حياتي 💋") +
           "</h1>" +
           '<p class="hero-desc">' +
-          escapeHtml(
-            s.heroDesc || "منتجات مختارة، اشتراكات أقسام وعضويات VIP — الدفع حصرياً بالنجوم."
-          ) +
+          escapeHtml(s.heroDesc || "") +
           "</p>" +
           "</div>" +
           "</div>" +
           '<div class="search-box">' +
-          '<button type="button" class="btn btn-primary btn-sm" id="homeSearchBtn">' +
-          escapeHtml(s.searchBtnText || "بحث") +
-          "</button>" +
+          "<span>🔍</span>" +
           '<input type="text" id="homeSearchInput" value="' +
-          escapeHtml(state.ui.homeSearch || "") +
+          escapeHtml(state.ui.homeSearch) +
           '" placeholder="' +
           escapeHtml(s.searchPlaceholder || "ابحث عن منتج...") +
           '" />' +
-          "<span>🔍</span>" +
+          '<button type="button" class="btn btn-primary btn-sm" id="homeSearchBtn">بحث</button>' +
           "</div>" +
           '<div class="cta-pair">' +
           '<button type="button" class="btn btn-secondary" id="homeEarnStarsBtn">' +
-          escapeHtml(s.earnStarsBtnText || "☆ اكسب نجوم") +
+          escapeHtml(s.earnBtnText || "⭐ اكسب نجوم") +
           "</button>" +
           '<button type="button" class="btn btn-primary" id="homeBrowseStoreBtn">' +
-          escapeHtml(s.browseBtnText || "تصفّح المتجر ←") +
+          escapeHtml(s.browseBtnText || "تصفح المتجر ←") +
           "</button>" +
           "</div>" +
           "</section>" +
           '<section class="stats-row-3">' +
-          '<div class="stat-mini">' +
-          '<div class="stat-mini-icon">' +
-          escapeHtml(s.statPaymentIcon || "⚡") +
-          "</div>" +
-          '<div class="stat-mini-val">' +
-          escapeHtml(s.statPaymentValue || "بالنجوم") +
-          "</div>" +
-          '<div class="stat-mini-lbl">' +
-          escapeHtml(s.statPaymentLabel || "طريقة الدفع") +
-          "</div>" +
-          "</div>" +
-          '<div class="stat-mini">' +
-          '<div class="stat-mini-icon" style="color:var(--star-gold);">' +
-          escapeHtml(s.statStarsIcon || "☆") +
-          "</div>" +
-          '<div class="stat-mini-val">' +
-          displayedStars +
-          "</div>" +
-          '<div class="stat-mini-lbl">' +
-          escapeHtml(s.statStarsLabel || "رصيد النجوم") +
-          "</div>" +
-          "</div>" +
-          '<div class="stat-mini">' +
-          '<div class="stat-mini-icon" style="color:#d8b4fe;">' +
-          escapeHtml(s.statUsersIcon || "👥") +
-          "</div>" +
-          '<div class="stat-mini-val">' +
+          '<div class="stat-mini"><div class="stat-mini-icon">👥</div><div class="stat-mini-val">' +
           displayedUsers +
-          "</div>" +
-          '<div class="stat-mini-lbl">' +
-          escapeHtml(s.statUsersLabel || "عضو في المتجر") +
-          "</div>" +
-          "</div>" +
+          '</div><div class="stat-mini-lbl">عضو في المتجر</div></div>' +
+          '<div class="stat-mini"><div class="stat-mini-icon">⭐</div><div class="stat-mini-val">' +
+          (Number(state.currentUser.stars) || 0) +
+          '</div><div class="stat-mini-lbl">رصيد النجوم</div></div>' +
+          '<div class="stat-mini"><div class="stat-mini-icon">⚡</div><div class="stat-mini-val">بالنجوم</div><div class="stat-mini-lbl">طريقة الدفع</div></div>' +
           "</section>" +
           '<section class="glass-card">' +
           '<div class="section-head">' +
-          '<button type="button" class="link-btn" id="homeViewAllCatsBtn">' +
-          escapeHtml(s.viewAllText || "عرض الكل ←") +
-          "</button>" +
-          '<div style="text-align:right;"><h2 class="section-title">' +
+          '<div><h2 class="section-title">' +
           escapeHtml(s.categoriesTitle || "أقسام المتجر") +
           '</h2><p class="section-sub">' +
-          escapeHtml(s.categoriesSubtitle || "اختر القسم الذي يناسبك") +
+          escapeHtml(s.categoriesSub || "اختر القسم الذي يناسبك") +
           "</p></div>" +
+          '<button type="button" class="link-btn" id="homeViewAllCatsBtn">عرض الكل ←</button>' +
           "</div>" +
           categoriesHtml +
           "</section>"
@@ -2627,15 +2518,8 @@
           filtered.length === 0
             ? '<div class="empty-box">' +
               '<div class="empty-icon">🛍️</div>' +
-              '<div class="empty-title">' +
-              escapeHtml(state.storeSettings.emptyProductsTitle || "المتجر فارغ حالياً أو لا توجد منتجات مطابقة") +
-              "</div>" +
-              '<div class="empty-desc">' +
-              escapeHtml(
-                state.storeSettings.emptyProductsDesc ||
-                  "الدفع متاح حصرياً بالنجوم ⭐ عند إضافة المنتجات من المتجر."
-              ) +
-              "</div>" +
+              '<div class="empty-title">المتجر فارغ حالياً أو لا توجد منتجات مطابقة</div>' +
+              '<div class="empty-desc">الدفع متاح حصرياً بالنجوم ⭐ عند إضافة المنتجات من المتجر.</div>' +
               "</div>"
             : '<div class="products-grid">' +
               filtered
@@ -2706,7 +2590,7 @@
           '<div class="search-box" style="margin-bottom:10px;">' +
           "<span>🔎</span>" +
           '<input type="text" id="storeSearchInput" value="' +
-          escapeHtml(state.ui.storeSearch || "") +
+          escapeHtml(state.ui.storeSearch) +
           '" placeholder="ابحث باسم المنتج..." />' +
           '<button type="button" class="btn btn-primary btn-sm" id="storeSearchBtn">بحث</button>' +
           "</div>" +
@@ -2844,15 +2728,15 @@
       function renderTasksView() {
         const claimedDays = state.tasks.dailyClaimedDays || [];
         const nextDayNum = claimedDays.length < 10 ? claimedDays.length + 1 : 0;
+        const nextDayReward = nextDayNum > 0 ? getDailyRewardForDay(nextDayNum) : 0;
         const inviteReward = getInviteRewardStars();
         const firstBuyReward = getFirstBuyRewardStars();
-        const referralTarget = getReferralTargetCount();
 
         const daysHtml = Array.from({ length: 10 }, function (_, idx) {
           const day = idx + 1;
-          const dayStars = getDailyRewardForDay(day);
           const isClaimed = claimedDays.indexOf(day) !== -1;
           const isNext = day === nextDayNum;
+          const dayReward = getDailyRewardForDay(day);
           return (
             '<div class="day-box ' +
             (isClaimed ? "claimed" : "") +
@@ -2862,7 +2746,7 @@
             day +
             "</div>" +
             '<div class="day-stars">' +
-            dayStars +
+            dayReward +
             " ⭐</div>" +
             '<div style="font-size:9px;color:var(--text-muted);">' +
             (isClaimed ? "تم" : isNext ? "متاح" : "—") +
@@ -2871,8 +2755,8 @@
           );
         }).join("");
 
-        const invitedCount = Math.min(referralTarget, Number(state.tasks.invitedFriends) || 0);
-        const invitePct = Math.min(100, Math.round((invitedCount / referralTarget) * 100));
+        const invitedCount = Number(state.tasks.invitedFriends) || 0;
+        const invitePct = Math.min(100, Math.round((invitedCount / 5) * 100));
 
         const customTasksHtml = (state.tasks.customTasks || [])
           .filter(function (t) {
@@ -2881,15 +2765,12 @@
           .map(function (t) {
             return (
               '<div class="task-item">' +
-              '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center;">' +
               '<strong style="font-size:13px;">' +
               escapeHtml(t.title) +
               '</strong><span class="badge badge-star">+' +
               Number(t.reward || 0) +
               " ⭐</span></div>" +
-              (t.description
-                ? '<p class="section-sub">' + escapeHtml(t.description) + "</p>"
-                : "") +
               '<button type="button" class="btn ' +
               (t.completed ? "btn-secondary" : "btn-primary") +
               ' btn-sm" data-complete-custom="' +
@@ -2897,7 +2778,7 @@
               '" ' +
               (t.completed ? "disabled" : "") +
               ">" +
-              (t.completed ? "تم الاستلام ✓" : "إتمام واستلام النجوم") +
+              (t.completed ? "تم الاستلام ✓" : "إتمام") +
               "</button>" +
               "</div>"
             );
@@ -2909,12 +2790,10 @@
           '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">' +
           '<h2 class="section-title">المهمة اليومية</h2>' +
           '<span class="badge badge-star">' +
-          (nextDayNum > 0
-            ? "اليوم " + nextDayNum + " (" + getDailyRewardForDay(nextDayNum) + " ⭐)"
-            : "مكتملة") +
+          (nextDayNum > 0 ? "اليوم " + nextDayNum : "مكتملة") +
           "</span>" +
           "</div>" +
-          '<p class="section-sub">استلم مكافأتك اليومية من الأيام العشرة ⭐</p>' +
+          '<p class="section-sub">استلم مكافأتك اليومية من النجوم ⭐</p>' +
           '<div class="daily-grid">' +
           daysHtml +
           "</div>" +
@@ -2922,47 +2801,39 @@
           (nextDayNum === 0 ? "disabled" : "") +
           ">" +
           (nextDayNum > 0
-            ? "استلام مكافأة اليوم (" + getDailyRewardForDay(nextDayNum) + " ⭐)"
+            ? "استلام مكافأة اليوم (" + nextDayReward + " ⭐)"
             : "تم إكمال جميع الأيام الـ 10") +
           "</button>" +
           "</section>" +
           '<section style="display:flex;flex-direction:column;gap:12px;">' +
           '<h2 class="section-title">المهام</h2>' +
           '<div class="task-item">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
-          '<strong style="font-size:14px;">👥 دخول ' +
-          referralTarget +
-          " أشخاص عبر الرابط المنسوخ</strong>" +
+          '<div style="display:flex;justify-content:space-between;align-items:center;">' +
+          '<strong style="font-size:14px;">👥 دعوة 5 أشخاص عبر رابطك</strong>' +
           '<span class="badge badge-star">+' +
           inviteReward +
           " نجوم ⭐</span>" +
           "</div>" +
-          '<p class="section-sub">انسخ رابط الإحالة الخاص بك؛ عندما يدخل ' +
-          referralTarget +
-          " أشخاص عبر الرابط المنسوخ ستحصل على " +
+          '<p class="section-sub">انسخ رابط الموقع، وعند دخول 5 أشخاص من خلال الرابط المنسوخ تحصل على ' +
           inviteReward +
-          " نجوم ⭐</p>" +
+          " نجمة ⭐</p>" +
           '<div class="progress-track"><div class="progress-fill" style="width:' +
           invitePct +
           '%;"></div></div>' +
           '<div style="font-size:11px;color:var(--text-muted);">' +
           invitedCount +
-          " / " +
-          referralTarget +
-          " أشخاص دخلوا عبر الرابط</div>" +
+          " / 5 أشخاص دخلوا من رابطك</div>" +
           '<div class="form-row-2">' +
-          '<button type="button" class="btn btn-secondary btn-sm" id="copyInviteBtn">🔗 نسخ رابط الإحالة</button>' +
+          '<button type="button" class="btn btn-secondary btn-sm" id="copyInviteBtn">🔗 نسخ رابط الدعوة</button>' +
           '<button type="button" class="btn btn-primary btn-sm" id="claimInviteBtn" ' +
-          (invitedCount < referralTarget || state.tasks.invitedRewardClaimed ? "disabled" : "") +
+          (invitedCount < 5 || state.tasks.invitedRewardClaimed ? "disabled" : "") +
           ">" +
-          (state.tasks.invitedRewardClaimed
-            ? "تم الاستلام ✓"
-            : "استلام (" + inviteReward + " ⭐)") +
+          (state.tasks.invitedRewardClaimed ? "تم الاستلام ✓" : "استلام (" + inviteReward + " ⭐)") +
           "</button>" +
           "</div>" +
           "</div>" +
           '<div class="task-item">' +
-          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;">' +
           '<strong style="font-size:14px;">🛍️ اشترِ شيئاً من المتجر</strong>' +
           '<span class="badge badge-star">+' +
           firstBuyReward +
@@ -3016,7 +2887,11 @@
         const copyInvite = document.getElementById("copyInviteBtn");
         if (copyInvite) {
           copyInvite.addEventListener("click", function () {
-            const link = buildShareReferralLink();
+            const baseUrl = window.location.href.split("#")[0].split("?")[0];
+            const refCode = encodeURIComponent(
+              state.currentUser.telegramId || state.currentUser.telegram || "user"
+            );
+            const link = baseUrl + "?ref=" + refCode;
             try {
               const ta = document.createElement("textarea");
               ta.value = link;
@@ -3025,28 +2900,20 @@
               document.execCommand("copy");
               document.body.removeChild(ta);
             } catch (_) {}
-            const target = getReferralTargetCount();
-            const currentCount = Number(state.tasks.invitedFriends) || 0;
-            saveState();
-            showToast(
-              "تم نسخ رابط الإحالة (" + currentCount + "/" + target + " أشخاص دخلوا عبر الرابط)",
-              "success"
-            );
-            renderCurrentView();
+            showToast("تم نسخ رابط الدعوة! شاركه لدخول 5 أشخاص والحصول على " + getInviteRewardStars() + " ⭐", "success");
           });
         }
 
         const claimInvite = document.getElementById("claimInviteBtn");
         if (claimInvite) {
           claimInvite.addEventListener("click", function () {
-            const target = getReferralTargetCount();
-            if ((Number(state.tasks.invitedFriends) || 0) < target || state.tasks.invitedRewardClaimed) return;
+            if ((Number(state.tasks.invitedFriends) || 0) < 5 || state.tasks.invitedRewardClaimed) return;
             const reward = getInviteRewardStars();
             state.tasks.invitedRewardClaimed = true;
             state.currentUser.stars = (Number(state.currentUser.stars) || 0) + reward;
             state.starsStats.distributed = (Number(state.starsStats.distributed) || 0) + reward;
             saveState();
-            showToast("تم تحديث الرصيد (+" + reward + " نجوم ⭐)", "success");
+            showToast("تم تحديث الرصيد (+" + reward + " نجمة ⭐)", "success");
             renderCurrentView();
           });
         }
@@ -3060,7 +2927,7 @@
             state.currentUser.stars = (Number(state.currentUser.stars) || 0) + reward;
             state.starsStats.distributed = (Number(state.starsStats.distributed) || 0) + reward;
             saveState();
-            showToast("تم تحديث الرصيد (+" + reward + " نجوم ⭐)", "success");
+            showToast("تم تحديث الرصيد (+" + reward + " نجمة ⭐)", "success");
             renderCurrentView();
           });
         }
@@ -3084,7 +2951,7 @@
       }
 
       /* ===================================================================
-         TAB 4: CART VIEW (السلة - الدفع بالنجوم فقط)
+         TAB 4: CART VIEW (السلة)
          =================================================================== */
       function renderCartView() {
         const cartItems = (state.cart || [])
@@ -3169,7 +3036,7 @@
           '<label class="field-label" for="discountCodeInput">كود خصم (مثال: LOLO10)</label>' +
           '<div style="display:flex;gap:8px;margin-bottom:12px;">' +
           '<input type="text" id="discountCodeInput" class="input-field" value="' +
-          escapeHtml(state.appliedDiscountCode || "") +
+          escapeHtml(state.appliedDiscountCode) +
           '" placeholder="أدخل كود الخصم" />' +
           '<button type="button" class="btn btn-secondary btn-sm" id="applyDiscountBtn">تطبيق</button>' +
           "</div>" +
@@ -3550,7 +3417,7 @@
                   return (
                     '<div class="list-record" style="margin-bottom:8px;">' +
                     '<div style="display:flex;justify-content:space-between;align-items:center;">' +
-                    '<strong>' + escapeHtml(o.invoiceId || ("LOLO-" + String(idx + 1).padStart(6, "0"))) + '</strong>' +
+                    "<strong>" + escapeHtml(o.invoiceId || ("LOLO-" + String(idx + 1).padStart(6, "0"))) + "</strong>" +
                     '<span class="badge badge-star">' + formatStarsAmount(o.finalStars || 0) + " ⭐</span></div>" +
                     '<div style="font-size:11px;color:var(--text-muted);">الحالة: ' +
                     escapeHtml(o.status || "مدفوعة") +
@@ -3701,7 +3568,7 @@
       }
 
       function renderProfileView() {
-        const u = state.currentUser || {};
+        const u = state.currentUser;
         const canSeeAdmin = Boolean(u && u.loggedIn && isOwnerEmail(u.email));
         state.isOwner = canSeeAdmin;
 
@@ -3790,7 +3657,7 @@
       }
 
       /* ===================================================================
-         OWNER-ONLY ADMIN DASHBOARD (VISIBLE ONLY FOR OWNER EMAIL)
+         OWNER-ONLY ADMIN DASHBOARD
          =================================================================== */
       function renderOwnerAdminDashboard() {
         if (!state || !state.currentUser || !state.currentUser.loggedIn || !isOwnerEmail(state.currentUser.email)) {
@@ -3810,10 +3677,9 @@
 
         const tabs = [
           { id: "overview", label: "📊 الرئيسية" },
-          { id: "interface", label: "🎨 واجهة التطبيق" },
           { id: "products", label: "📦 المنتجات" },
           { id: "categories", label: "🗂️ الأقسام" },
-          { id: "tasks", label: "🎯 المهام والنجوم" },
+          { id: "tasks", label: "🎁 المهام" },
           { id: "users", label: "👥 المستخدمون والنجوم" },
           { id: "orders", label: "🧾 الشحن والطلبات" },
           { id: "settings", label: "⚙️ إعدادات الموقع" }
@@ -3868,7 +3734,7 @@
             ' ⭐</div><div class="admin-stat-lbl">إجمالي المبيعات المعروض</div></div>' +
             '<div class="admin-stat-box"><div class="admin-stat-num">' +
             displayedUsers +
-            '</div><div class="admin-stat-lbl">عدد الأعضاء / المستخدمين المعروض</div></div>' +
+            '</div><div class="admin-stat-lbl">عدد الأعضاء المعروض</div></div>' +
             '<div class="admin-stat-box"><div class="admin-stat-num">' +
             (state.orders || []).length +
             '</div><div class="admin-stat-lbl">إجمالي الطلبات</div></div>' +
@@ -3879,22 +3745,14 @@
             '</div><div class="admin-stat-lbl">نجوم موزعة / مستخدمة</div></div>' +
             "</div>" +
             '<div class="list-record">' +
-            '<strong style="font-size:13px;color:var(--admin-orange-bright);">تحكم يدوي في عدد الأعضاء والمبيعات والنجوم المعروضة</strong>' +
+            '<strong style="font-size:13px;color:var(--admin-orange-bright);">تحكم يدوي في عدد الأعضاء والمبيعات</strong>' +
             '<div class="form-row-2">' +
             '<div><label class="field-label">إجمالي المبيعات اليدوي (⭐)</label><input type="number" id="admManualSales" class="input-field" value="' +
             Number(state.manualOverrides.manualSalesStars || 0) +
             '" /></div>' +
-            '<div><label class="field-label">عدد الأعضاء / المستخدمين اليدوي</label><input type="number" id="admManualUsers" class="input-field" value="' +
+            '<div><label class="field-label">عدد الأعضاء اليدوي</label><input type="number" id="admManualUsers" class="input-field" value="' +
             Number(state.manualOverrides.manualUsersCount || 0) +
             '" /></div>' +
-            "</div>" +
-            '<div class="form-row-2" style="margin-top:6px;">' +
-            '<div><label class="field-label">قيمة رصيد النجوم المعروضة في البطاقة</label><input type="number" id="admManualStarsBal" class="input-field" value="' +
-            Number(state.manualOverrides.manualStarsBalance || 0) +
-            '" /></div>' +
-            '<div style="display:flex;align-items:flex-end;padding-bottom:6px;"><label class="checkbox-row"><input type="checkbox" id="admUseManualStarsBal" ' +
-            (state.manualOverrides.useManualStarsBalance ? "checked" : "") +
-            " /> تثبيت رقم رصيد النجوم</label></div>" +
             "</div>" +
             '<div class="form-row-2" style="margin-top:6px;">' +
             '<label class="checkbox-row"><input type="checkbox" id="admUseManualSales" ' +
@@ -3909,94 +3767,6 @@
             '<div><strong style="font-size:13px;color:#a7f3d0;">آخر طلبات شحن الرصيد</strong><div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">' +
             topUpsHtml +
             "</div></div>";
-        } else if (sec === "interface") {
-          const st = state.storeSettings || {};
-          bodyHtml =
-            '<strong style="font-size:14px;color:var(--admin-orange-bright);">تعديل كل عناصر واجهة التطبيق من الداخل (نصوص، صور، أزرار، وبطاقات الإحصائيات)</strong>' +
-            '<div><label class="field-label">شارة الواجهة العلوية (Pill Badge)</label><input type="text" id="admHeroPill" class="input-field" value="' +
-            escapeHtml(st.heroPill || "⚡ تجربة تسوق سريعة داخل تيليجرام") +
-            '" /></div>' +
-            '<div><label class="field-label">العنوان الرئيسي داخل الواجهة</label><input type="text" id="admUiHeroTitle" class="input-field" value="' +
-            escapeHtml(st.heroTitle || "شاهد و تدلع حياتي 💋") +
-            '" /></div>' +
-            '<div><label class="field-label">الوصف أسفل العنوان الرئيسي</label><textarea id="admHeroDesc" class="textarea-field" rows="2">' +
-            escapeHtml(st.heroDesc || "منتجات مختارة، اشتراكات أقسام وعضويات VIP — الدفع حصرياً بالنجوم.") +
-            "</textarea></div>" +
-            '<div><label class="field-label">صورة / رسم الواجهة (حقيبة Lolo أو صورة مخصصة من الجهاز)</label><input type="file" id="admHeroImgFile" accept="image/*" class="input-field" /><div style="display:flex;gap:8px;align-items:center;margin-top:8px;"><div id="admHeroImgPreview" style="width:74px;height:74px;border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,0.14);display:flex;align-items:center;justify-content:center;background:#12081e;"><img src="' +
-            escapeHtml(st.heroImageUrl || getDefaultLoloBagSvgDataUrl()) +
-            '" alt="صورة الواجهة" style="width:100%;height:100%;object-fit:cover;" /></div><button type="button" class="btn btn-secondary btn-sm" id="admResetHeroImgBtn">استعادة حقيبة Lolo الافتراضية</button></div></div>' +
-            '<div class="form-row-2">' +
-            '<div><label class="field-label">نص خانة البحث</label><input type="text" id="admSearchPlaceholder" class="input-field" value="' +
-            escapeHtml(st.searchPlaceholder || "ابحث عن منتج...") +
-            '" /></div>' +
-            '<div><label class="field-label">نص زر البحث</label><input type="text" id="admSearchBtnText" class="input-field" value="' +
-            escapeHtml(st.searchBtnText || "بحث") +
-            '" /></div>' +
-            "</div>" +
-            '<div class="form-row-2">' +
-            '<div><label class="field-label">زر "اكسب نجوم"</label><input type="text" id="admEarnStarsBtnText" class="input-field" value="' +
-            escapeHtml(st.earnStarsBtnText || "☆ اكسب نجوم") +
-            '" /></div>' +
-            '<div><label class="field-label">زر "تصفّح المتجر"</label><input type="text" id="admBrowseBtnText" class="input-field" value="' +
-            escapeHtml(st.browseBtnText || "تصفّح المتجر ←") +
-            '" /></div>' +
-            "</div>" +
-            '<div class="list-record">' +
-            '<strong style="font-size:13px;color:var(--admin-orange-bright);">بطاقات الإحصائيات الثلاث أسفل الواجهة</strong>' +
-            '<div class="form-row-2">' +
-            '<div><label class="field-label">أيقونة بطاقة الدفع</label><input type="text" id="admStatPayIcon" class="input-field" value="' +
-            escapeHtml(st.statPaymentIcon || "⚡") +
-            '" /></div>' +
-            '<div><label class="field-label">قيمة بطاقة الدفع</label><input type="text" id="admStatPayVal" class="input-field" value="' +
-            escapeHtml(st.statPaymentValue || "بالنجوم") +
-            '" /></div>' +
-            "</div>" +
-            '<div class="form-row-2">' +
-            '<div><label class="field-label">تسمية بطاقة الدفع</label><input type="text" id="admStatPayLbl" class="input-field" value="' +
-            escapeHtml(st.statPaymentLabel || "طريقة الدفع") +
-            '" /></div>' +
-            '<div><label class="field-label">أيقونة بطاقة النجوم</label><input type="text" id="admStatStarsIcon" class="input-field" value="' +
-            escapeHtml(st.statStarsIcon || "☆") +
-            '" /></div>' +
-            "</div>" +
-            '<div class="form-row-2">' +
-            '<div><label class="field-label">تسمية بطاقة النجوم</label><input type="text" id="admStatStarsLbl" class="input-field" value="' +
-            escapeHtml(st.statStarsLabel || "رصيد النجوم") +
-            '" /></div>' +
-            '<div><label class="field-label">أيقونة بطاقة الأعضاء</label><input type="text" id="admStatUsersIcon" class="input-field" value="' +
-            escapeHtml(st.statUsersIcon || "👥") +
-            '" /></div>' +
-            "</div>" +
-            '<div><label class="field-label">تسمية بطاقة الأعضاء</label><input type="text" id="admStatUsersLbl" class="input-field" value="' +
-            escapeHtml(st.statUsersLabel || "عضو في المتجر") +
-            '" /></div>' +
-            "</div>" +
-            '<div class="list-record">' +
-            '<strong style="font-size:13px;color:var(--admin-orange-bright);">قسم الأقسام ونصوص الحالة الفارغة</strong>' +
-            '<div class="form-row-2">' +
-            '<div><label class="field-label">عنوان الأقسام</label><input type="text" id="admCatsTitle" class="input-field" value="' +
-            escapeHtml(st.categoriesTitle || "أقسام المتجر") +
-            '" /></div>' +
-            '<div><label class="field-label">وصف الأقسام</label><input type="text" id="admCatsSub" class="input-field" value="' +
-            escapeHtml(st.categoriesSubtitle || "اختر القسم الذي يناسبك") +
-            '" /></div>' +
-            "</div>" +
-            '<div class="form-row-2">' +
-            '<div><label class="field-label">نص "عرض الكل"</label><input type="text" id="admViewAllText" class="input-field" value="' +
-            escapeHtml(st.viewAllText || "عرض الكل ←") +
-            '" /></div>' +
-            '<div><label class="field-label">عنوان الحالة الفارغة للأقسام</label><input type="text" id="admEmptyCatsTitle" class="input-field" value="' +
-            escapeHtml(st.emptyCategoriesTitle || "لا توجد أقسام بعد") +
-            '" /></div>' +
-            "</div>" +
-            '<div><label class="field-label">وصف الحالة الفارغة للأقسام</label><input type="text" id="admEmptyCatsDesc" class="input-field" value="' +
-            escapeHtml(
-              st.emptyCategoriesDesc ||
-                "يمكن إضافة الأقسام وتحديد صورها واشتراكاتها الشهرية أو السنوية من لوحة التحكم."
-            ) +
-            '" /></div>' +
-            "</div>" +
-            '<button type="button" class="btn btn-success btn-block" id="admSaveInterfaceBtn">💾 حفظ وتطبيق تعديلات الواجهة فوراً</button>';
         } else if (sec === "products") {
           const catSelect =
             '<option value="">بدون قسم محدد</option>' +
@@ -4130,61 +3900,41 @@
             catList +
             "</div></div>";
         } else if (sec === "tasks") {
-          const dailyInputsHtml = Array.from({ length: 10 }, function (_, idx) {
+          const dayInputsHtml = Array.from({ length: 10 }, function (_, idx) {
             const d = idx + 1;
-            const val = getDailyRewardForDay(d);
             return (
-              '<div style="background:rgba(12,28,22,0.85);border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:8px;">' +
-              '<label class="field-label" style="margin-bottom:4px;">يوم ' +
+              '<div><label class="field-label">اليوم ' +
               d +
-              " (⭐)</label>" +
-              '<input type="number" min="0" class="input-field" id="admDailyStar_' +
+              ' (⭐)</label><input type="number" min="0" id="admDailyStar_' +
               d +
-              '" value="' +
-              val +
-              '" />' +
-              "</div>"
+              '" class="input-field" value="' +
+              getDailyRewardForDay(d) +
+              '" /></div>'
             );
           }).join("");
 
           const customTasksListHtml =
             (state.tasks.customTasks || []).length === 0
-              ? '<div style="font-size:12px;color:#a7f3d0;">لا توجد مهام مخصصة بعد — أضف مهمة جديدة من النموذج أعلاه.</div>'
+              ? '<div style="font-size:12px;color:#a7f3d0;">لا توجد مهام مضافة حالياً.</div>'
               : (state.tasks.customTasks || [])
                   .map(function (t) {
                     return (
                       '<div class="list-record">' +
-                      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
+                      '<div style="display:flex;justify-content:space-between;align-items:center;">' +
                       "<strong>" +
                       escapeHtml(t.title) +
-                      "</strong>" +
-                      '<span class="badge ' +
-                      (t.active !== false ? "badge-star" : "badge-free") +
-                      '">' +
-                      (t.active !== false ? "نشطة • +" + Number(t.reward || 0) + " ⭐" : "موقوفة") +
-                      "</span></div>" +
-                      (t.description
-                        ? '<div style="font-size:11px;color:#a7f3d0;">' + escapeHtml(t.description) + "</div>"
-                        : "") +
-                      '<div class="form-row-2" style="margin-top:4px;align-items:end;">' +
-                      '<div><label class="field-label">نجوم المهمة</label><input type="number" min="0" class="input-field" id="admCustomTaskStars_' +
-                      escapeHtml(t.id) +
-                      '" value="' +
+                      '</strong><span class="badge badge-star">+' +
                       Number(t.reward || 0) +
-                      '" /></div>' +
-                      '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
-                      '<button type="button" class="btn btn-warning btn-sm" data-adm-save-custom="' +
-                      escapeHtml(t.id) +
-                      '">حفظ النجوم</button>' +
-                      '<button type="button" class="btn btn-secondary btn-sm" data-adm-toggle-custom="' +
+                      " ⭐</span></div>" +
+                      '<div style="display:flex;gap:6px;margin-top:4px;flex-wrap:wrap;">' +
+                      '<button type="button" class="btn btn-secondary btn-sm" data-adm-toggle-task="' +
                       escapeHtml(t.id) +
                       '">' +
-                      (t.active !== false ? "تعطيل" : "تفعيل") +
+                      (t.active === false ? "تفعيل" : "إخفاء") +
                       "</button>" +
-                      '<button type="button" class="btn btn-danger btn-sm" data-adm-del-custom="' +
+                      '<button type="button" class="btn btn-danger btn-sm" data-adm-del-task="' +
                       escapeHtml(t.id) +
                       '">حذف</button>' +
-                      "</div>" +
                       "</div>" +
                       "</div>"
                     );
@@ -4192,35 +3942,27 @@
                   .join("");
 
           bodyHtml =
-            '<strong style="font-size:14px;color:var(--admin-orange-bright);">تعديل نجوم المهام الأساسية واليومية</strong>' +
+            '<strong style="font-size:14px;color:var(--admin-orange-bright);">تعديل نجوم المهام الأساسية</strong>' +
             '<div class="form-row-2">' +
-            '<div><label class="field-label">نجوم مهمة دخول 5 أشخاص عبر الرابط (⭐)</label><input type="number" min="0" id="admInviteStarsInput" class="input-field" value="' +
+            '<div><label class="field-label">مهمة دعوة 5 أشخاص (⭐)</label><input type="number" min="0" id="admInviteRewardStars" class="input-field" value="' +
             getInviteRewardStars() +
             '" /></div>' +
-            '<div><label class="field-label">نجوم مهمة الشراء من المتجر (⭐)</label><input type="number" min="0" id="admFirstBuyStarsInput" class="input-field" value="' +
+            '<div><label class="field-label">مهمة الشراء من المتجر (⭐)</label><input type="number" min="0" id="admFirstBuyRewardStars" class="input-field" value="' +
             getFirstBuyRewardStars() +
             '" /></div>' +
             "</div>" +
-            '<div style="font-size:11px;color:#a7f3d0;">عدد الأشخاص المسجلين عبر رابط الإحالة حالياً: ' +
-            (Number(state.tasks.invitedFriends) || 0) +
-            " / " +
-            getReferralTargetCount() +
+            '<strong style="font-size:13px;color:#a7f3d0;margin-top:6px;">نجوم المهام اليومية (الأيام 1 إلى 10)</strong>' +
+            '<div class="form-row-2">' +
+            dayInputsHtml +
             "</div>" +
-            '<div><label class="field-label">نجوم الأيام العشرة للمهمة اليومية (من اليوم 1 إلى اليوم 10)</label><div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">' +
-            dailyInputsHtml +
-            "</div></div>" +
-            '<button type="button" class="btn btn-success btn-block" id="admSaveTaskRewardsBtn">💾 حفظ نجوم المهام والأيام</button>' +
-            '<div style="border-top:1px solid rgba(255,255,255,0.1);padding-top:12px;margin-top:4px;">' +
-            '<strong style="font-size:14px;color:var(--admin-orange-bright);">إضافة مهمة جديدة من الأدمن</strong>' +
-            '<div style="margin-top:6px;"><label class="field-label">عنوان المهمة *</label><input type="text" id="admNewTaskTitle" class="input-field" placeholder="مثال: مشاركة رأيك أو زيارة قسم جديد" /></div>' +
-            '<div style="margin-top:6px;"><label class="field-label">شرح / تعليمات المهمة (اختياري)</label><input type="text" id="admNewTaskDesc" class="input-field" placeholder="اكتب وصفاً مختصراً للمهمة" /></div>' +
-            '<div class="form-row-2" style="margin-top:6px;">' +
-            '<div><label class="field-label">عدد النجوم للمهمة (⭐) *</label><input type="number" min="0" id="admNewTaskStars" class="input-field" value="15" /></div>' +
-            '<div style="display:flex;align-items:flex-end;padding-bottom:6px;"><label class="checkbox-row"><input type="checkbox" id="admNewTaskActive" checked /> تفعيل المهمة فوراً</label></div>' +
+            '<button type="button" class="btn btn-warning btn-block" id="admSaveTaskRewardsBtn">💾 حفظ نجوم المهام</button>' +
+            '<div style="border-top:1px solid rgba(255,255,255,0.1);padding-top:10px;margin-top:4px;">' +
+            '<strong style="font-size:14px;color:var(--admin-orange-bright);">إضافة مهمة جديدة</strong>' +
+            '<div style="margin-top:6px;"><label class="field-label">عنوان المهمة *</label><input type="text" id="admNewTaskTitle" class="input-field" placeholder="مثال: متابعة قناة المتجر" /></div>' +
+            '<div style="margin-top:6px;"><label class="field-label">عدد النجوم (⭐)</label><input type="number" min="0" id="admNewTaskReward" class="input-field" value="10" /></div>' +
+            '<button type="button" class="btn btn-success btn-block" id="admAddCustomTaskBtn" style="margin-top:8px;">+ إضافة المهمة</button>' +
             "</div>" +
-            '<button type="button" class="btn btn-warning btn-block" id="admAddCustomTaskBtn" style="margin-top:8px;">+ إضافة المهمة الجديدة</button>' +
-            "</div>" +
-            '<div style="margin-top:6px;"><strong style="font-size:13px;color:#a7f3d0;">المهام المخصصة الحالية (' +
+            '<div style="margin-top:8px;"><strong style="font-size:13px;color:#a7f3d0;">المهام المضافة (' +
             (state.tasks.customTasks || []).length +
             ')</strong><div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">' +
             customTasksListHtml +
@@ -4285,7 +4027,7 @@
           bodyHtml =
             '<strong style="font-size:14px;color:var(--admin-orange-bright);">المستخدمون المسجلون وأصحاب الحسابات والتحكم بالنجوم</strong>' +
             '<input type="text" id="admUserSearch" class="input-field" value="' +
-            escapeHtml(state.ui.userSearchQuery || "") +
+            escapeHtml(state.ui.userSearchQuery) +
             '" placeholder="ابحث بالاسم أو يوزر تيليجرام أو Telegram ID أو الإيميل..." />' +
             '<div style="display:flex;flex-direction:column;gap:8px;">' +
             usersHtml +
@@ -4346,7 +4088,7 @@
         } else if (sec === "settings") {
           const c = state.storeSettings.colors || {};
           bodyHtml =
-            '<strong style="font-size:14px;color:var(--admin-orange-bright);">تخصيص اسم الموقع، الصورة، والألوان بالكامل (يتحدث للجميع)</strong>' +
+            '<strong style="font-size:14px;color:var(--admin-orange-bright);">تخصيص واجهة التطبيق بالكامل (يتحدث للجميع فوراً)</strong>' +
             '<div class="form-row-2">' +
             '<div><label class="field-label">اسم الموقع</label><input type="text" id="admSiteName" class="input-field" value="' +
             escapeHtml(state.storeSettings.name) +
@@ -4355,10 +4097,35 @@
             escapeHtml(state.storeSettings.subtitle) +
             '" /></div>' +
             "</div>" +
+            '<div class="form-row-2">' +
+            '<div><label class="field-label">شارة الواجهة</label><input type="text" id="admHeroPill" class="input-field" value="' +
+            escapeHtml(state.storeSettings.heroPill || "") +
+            '" /></div>' +
             '<div><label class="field-label">العنوان الرئيسي</label><input type="text" id="admHeroTitle" class="input-field" value="' +
             escapeHtml(state.storeSettings.heroTitle) +
             '" /></div>' +
+            "</div>" +
+            '<div><label class="field-label">وصف الواجهة الرئيسية</label><textarea id="admHeroDesc" class="textarea-field" rows="2">' +
+            escapeHtml(state.storeSettings.heroDesc || "") +
+            "</textarea></div>" +
+            '<div class="form-row-2">' +
+            '<div><label class="field-label">نص زر تصفح المتجر</label><input type="text" id="admBrowseBtnText" class="input-field" value="' +
+            escapeHtml(state.storeSettings.browseBtnText || "تصفح المتجر ←") +
+            '" /></div>' +
+            '<div><label class="field-label">نص زر اكسب نجوم</label><input type="text" id="admEarnBtnText" class="input-field" value="' +
+            escapeHtml(state.storeSettings.earnBtnText || "⭐ اكسب نجوم") +
+            '" /></div>' +
+            "</div>" +
+            '<div class="form-row-2">' +
+            '<div><label class="field-label">عنوان قسم الأقسام</label><input type="text" id="admCatsTitle" class="input-field" value="' +
+            escapeHtml(state.storeSettings.categoriesTitle || "أقسام المتجر") +
+            '" /></div>' +
+            '<div><label class="field-label">وصف قسم الأقسام</label><input type="text" id="admCatsSub" class="input-field" value="' +
+            escapeHtml(state.storeSettings.categoriesSub || "اختر القسم الذي يناسبك") +
+            '" /></div>' +
+            "</div>" +
             '<div><label class="field-label">صورة / شعار الموقع (من الجهاز)</label><input type="file" id="admSiteLogoFile" accept="image/*" class="input-field" /><div id="admSiteLogoPreview" style="margin-top:6px;"></div></div>' +
+            '<div><label class="field-label">صورة الواجهة الرئيسية (من الجهاز)</label><input type="file" id="admHeroArtFile" accept="image/*" class="input-field" /><div id="admHeroArtPreview" style="margin-top:6px;"></div></div>' +
             '<div class="form-row-2">' +
             '<div><label class="field-label">اللون الأساسي</label><input type="color" id="admColorAccent" class="input-field" style="height:42px;padding:3px;" value="' +
             escapeHtml(c.accentPrimary || "#d91b7e") +
@@ -4397,7 +4164,7 @@
             "</div>" +
             '<div class="form-row-2">' +
             '<button type="button" class="btn btn-success" id="admSaveSettingsBtn">💾 حفظ الإعدادات</button>' +
-            '<button type="button" class="btn btn-secondary" id="admResetColorsBtn">↺ استعادة الألوان الافتراضية</button>' +
+            '<button type="button" class="btn btn-secondary" id="admResetColorsBtn">↺ استعادة الألوان</button>' +
             "</div>";
         }
 
@@ -4405,7 +4172,7 @@
           '<section class="admin-shell">' +
           '<div class="admin-banner">' +
           '<strong style="font-size:16px;color:#fff;">🛡️ لوحة تحكم الأدمن</strong>' +
-          '<p style="font-size:11px;color:#d1fae5;margin-top:4px;">تحكم كامل في الواجهة، المنتجات والوسائط، الأقسام والاشتراكات، المهام والنجوم، المستخدمين، والألوان.</p>' +
+          '<p style="font-size:11px;color:#d1fae5;margin-top:4px;">تحكم كامل في الواجهة، المنتجات، الأقسام، المهام، المستخدمين، والنجوم.</p>' +
           "</div>" +
           '<div class="admin-tabs-scroll">' +
           tabsHtml +
@@ -4435,89 +4202,85 @@
             if (!requireOwner()) return;
             state.manualOverrides.manualSalesStars = Number(document.getElementById("admManualSales")?.value) || 0;
             state.manualOverrides.manualUsersCount = Number(document.getElementById("admManualUsers")?.value) || 0;
-            state.manualOverrides.manualStarsBalance = Number(document.getElementById("admManualStarsBal")?.value) || 0;
             state.manualOverrides.useManualSales = Boolean(document.getElementById("admUseManualSales")?.checked);
             state.manualOverrides.useManualUsers = Boolean(document.getElementById("admUseManualUsers")?.checked);
-            state.manualOverrides.useManualStarsBalance = Boolean(
-              document.getElementById("admUseManualStarsBal")?.checked
-            );
             saveState();
             showToast("تم حفظ الأرقام وتحديثها للجميع", "success");
             renderCurrentView();
           });
         }
 
-        const heroImgFile = document.getElementById("admHeroImgFile");
-        if (heroImgFile) {
-          heroImgFile.addEventListener("change", function () {
-            readFileAsDataUrl(heroImgFile, function (dataUrl) {
-              state.ui.tempHeroImage = dataUrl;
-              const prev = document.getElementById("admHeroImgPreview");
-              if (prev && dataUrl) {
-                prev.innerHTML =
-                  '<img src="' +
-                  dataUrl +
-                  '" alt="معاينة الواجهة" style="width:100%;height:100%;object-fit:cover;" />';
-              }
-            });
-          });
-        }
-
-        const resetHeroImgBtn = document.getElementById("admResetHeroImgBtn");
-        if (resetHeroImgBtn) {
-          resetHeroImgBtn.addEventListener("click", function () {
+        const saveTaskRewardsBtn = document.getElementById("admSaveTaskRewardsBtn");
+        if (saveTaskRewardsBtn) {
+          saveTaskRewardsBtn.addEventListener("click", function () {
             if (!requireOwner()) return;
-            state.ui.tempHeroImage = "";
-            state.storeSettings.heroImageUrl = "";
-            saveState();
-            showToast("تمت استعادة حقيبة Lolo الافتراضية", "success");
-            renderCurrentView();
-          });
-        }
-
-        const saveInterfaceBtn = document.getElementById("admSaveInterfaceBtn");
-        if (saveInterfaceBtn) {
-          saveInterfaceBtn.addEventListener("click", function () {
-            if (!requireOwner()) return;
-            const s = state.storeSettings;
-            s.heroPill = document.getElementById("admHeroPill")?.value.trim() || s.heroPill;
-            s.heroTitle = document.getElementById("admUiHeroTitle")?.value.trim() || s.heroTitle;
-            s.heroDesc = document.getElementById("admHeroDesc")?.value.trim() || s.heroDesc;
-            if (state.ui.tempHeroImage) {
-              s.heroImageUrl = state.ui.tempHeroImage;
-              state.ui.tempHeroImage = "";
+            const inv = Number(document.getElementById("admInviteRewardStars")?.value);
+            const buy = Number(document.getElementById("admFirstBuyRewardStars")?.value);
+            state.tasks.inviteRewardStars = isNaN(inv) ? 15 : Math.max(0, inv);
+            state.tasks.firstPurchaseRewardStars = isNaN(buy) ? 10 : Math.max(0, buy);
+            const nextDaily = [];
+            for (let d = 1; d <= 10; d++) {
+              const val = Number(document.getElementById("admDailyStar_" + d)?.value);
+              nextDaily.push(isNaN(val) ? d : Math.max(0, val));
             }
-            s.searchPlaceholder =
-              document.getElementById("admSearchPlaceholder")?.value.trim() || "ابحث عن منتج...";
-            s.searchBtnText = document.getElementById("admSearchBtnText")?.value.trim() || "بحث";
-            s.earnStarsBtnText =
-              document.getElementById("admEarnStarsBtnText")?.value.trim() || "☆ اكسب نجوم";
-            s.browseBtnText =
-              document.getElementById("admBrowseBtnText")?.value.trim() || "تصفّح المتجر ←";
-
-            s.statPaymentIcon = document.getElementById("admStatPayIcon")?.value.trim() || "⚡";
-            s.statPaymentValue = document.getElementById("admStatPayVal")?.value.trim() || "بالنجوم";
-            s.statPaymentLabel = document.getElementById("admStatPayLbl")?.value.trim() || "طريقة الدفع";
-            s.statStarsIcon = document.getElementById("admStatStarsIcon")?.value.trim() || "☆";
-            s.statStarsLabel = document.getElementById("admStatStarsLbl")?.value.trim() || "رصيد النجوم";
-            s.statUsersIcon = document.getElementById("admStatUsersIcon")?.value.trim() || "👥";
-            s.statUsersLabel = document.getElementById("admStatUsersLbl")?.value.trim() || "عضو في المتجر";
-
-            s.categoriesTitle = document.getElementById("admCatsTitle")?.value.trim() || "أقسام المتجر";
-            s.categoriesSubtitle =
-              document.getElementById("admCatsSub")?.value.trim() || "اختر القسم الذي يناسبك";
-            s.viewAllText = document.getElementById("admViewAllText")?.value.trim() || "عرض الكل ←";
-            s.emptyCategoriesTitle =
-              document.getElementById("admEmptyCatsTitle")?.value.trim() || "لا توجد أقسام بعد";
-            s.emptyCategoriesDesc =
-              document.getElementById("admEmptyCatsDesc")?.value.trim() || s.emptyCategoriesDesc;
-
+            state.tasks.dailyDayStars = nextDaily;
             saveState();
-            applyThemeColors();
-            showToast("تم حفظ وتطبيق كل تعديلات واجهة التطبيق بنجاح", "success");
+            showToast("تم حفظ نجوم المهام بنجاح ⭐", "success");
             renderCurrentView();
           });
         }
+
+        const addCustomTaskBtn = document.getElementById("admAddCustomTaskBtn");
+        if (addCustomTaskBtn) {
+          addCustomTaskBtn.addEventListener("click", function () {
+            if (!requireOwner()) return;
+            const title = document.getElementById("admNewTaskTitle")?.value.trim() || "";
+            const reward = Math.max(0, Number(document.getElementById("admNewTaskReward")?.value) || 0);
+            if (!title) {
+              showToast("اكتب عنوان المهمة أولاً", "error");
+              return;
+            }
+            state.tasks.customTasks = Array.isArray(state.tasks.customTasks) ? state.tasks.customTasks : [];
+            state.tasks.customTasks.push({
+              id: "task-" + Date.now(),
+              title: title,
+              reward: reward,
+              completed: false,
+              active: true
+            });
+            saveState();
+            showToast("تمت إضافة المهمة «" + title + "»", "success");
+            renderCurrentView();
+          });
+        }
+
+        document.querySelectorAll("[data-adm-toggle-task]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            if (!requireOwner()) return;
+            const tid = btn.getAttribute("data-adm-toggle-task");
+            const task = (state.tasks.customTasks || []).find(function (t) {
+              return t.id === tid;
+            });
+            if (task) {
+              task.active = task.active === false;
+              saveState();
+              renderCurrentView();
+            }
+          });
+        });
+
+        document.querySelectorAll("[data-adm-del-task]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            if (!requireOwner()) return;
+            const tid = btn.getAttribute("data-adm-del-task");
+            state.tasks.customTasks = (state.tasks.customTasks || []).filter(function (t) {
+              return t.id !== tid;
+            });
+            saveState();
+            showToast("تم حذف المهمة", "success");
+            renderCurrentView();
+          });
+        });
 
         const prodMediaFile = document.getElementById("admProdMediaFile");
         if (prodMediaFile) {
@@ -4684,105 +4447,6 @@
           });
         });
 
-        const saveTaskRewardsBtn = document.getElementById("admSaveTaskRewardsBtn");
-        if (saveTaskRewardsBtn) {
-          saveTaskRewardsBtn.addEventListener("click", function () {
-            if (!requireOwner()) return;
-            const inviteRaw = Number(document.getElementById("admInviteStarsInput")?.value);
-            const firstBuyRaw = Number(document.getElementById("admFirstBuyStarsInput")?.value);
-
-            state.tasks.inviteRewardStars = !isNaN(inviteRaw) && inviteRaw >= 0 ? inviteRaw : DEFAULT_INVITE_REWARD_STARS;
-            state.tasks.firstPurchaseRewardStars =
-              !isNaN(firstBuyRaw) && firstBuyRaw >= 0 ? firstBuyRaw : DEFAULT_FIRST_BUY_REWARD_STARS;
-
-            const updatedDaily = [];
-            for (let d = 1; d <= 10; d++) {
-              const rawDay = Number(document.getElementById("admDailyStar_" + d)?.value);
-              updatedDaily.push(!isNaN(rawDay) && rawDay >= 0 ? rawDay : d);
-            }
-            state.tasks.dailyDayStars = updatedDaily;
-
-            saveState();
-            showToast("تم حفظ نجوم المهام والأيام العشرة وتحديثها", "success");
-            renderCurrentView();
-          });
-        }
-
-        const addCustomTaskBtn = document.getElementById("admAddCustomTaskBtn");
-        if (addCustomTaskBtn) {
-          addCustomTaskBtn.addEventListener("click", function () {
-            if (!requireOwner()) return;
-            const title = document.getElementById("admNewTaskTitle")?.value.trim() || "";
-            const description = document.getElementById("admNewTaskDesc")?.value.trim() || "";
-            const rewardRaw = Number(document.getElementById("admNewTaskStars")?.value);
-            const active = Boolean(document.getElementById("admNewTaskActive")?.checked);
-
-            if (!title) {
-              showToast("يرجى إدخال عنوان المهمة الجديدة", "error");
-              return;
-            }
-            const reward = !isNaN(rewardRaw) && rewardRaw >= 0 ? rewardRaw : 0;
-
-            state.tasks.customTasks = Array.isArray(state.tasks.customTasks) ? state.tasks.customTasks : [];
-            state.tasks.customTasks.unshift({
-              id: "task-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
-              title: title,
-              description: description,
-              reward: reward,
-              completed: false,
-              active: active
-            });
-
-            saveState();
-            showToast("تمت إضافة المهمة «" + title + "» (" + reward + " ⭐)", "success");
-            renderCurrentView();
-          });
-        }
-
-        document.querySelectorAll("[data-adm-save-custom]").forEach(function (btn) {
-          btn.addEventListener("click", function () {
-            if (!requireOwner()) return;
-            const tid = btn.getAttribute("data-adm-save-custom");
-            const task = (state.tasks.customTasks || []).find(function (t) {
-              return t.id === tid;
-            });
-            if (!task) return;
-            const starsVal = Number(document.getElementById("admCustomTaskStars_" + tid)?.value);
-            task.reward = !isNaN(starsVal) && starsVal >= 0 ? starsVal : 0;
-            saveState();
-            showToast("تم تحديث نجوم المهمة «" + task.title + "» إلى " + task.reward + " ⭐", "success");
-            renderCurrentView();
-          });
-        });
-
-        document.querySelectorAll("[data-adm-toggle-custom]").forEach(function (btn) {
-          btn.addEventListener("click", function () {
-            if (!requireOwner()) return;
-            const tid = btn.getAttribute("data-adm-toggle-custom");
-            const task = (state.tasks.customTasks || []).find(function (t) {
-              return t.id === tid;
-            });
-            if (!task) return;
-            task.active = task.active === false ? true : false;
-            saveState();
-            showToast(task.active ? "تم تفعيل المهمة" : "تم تعطيل المهمة", "success");
-            renderCurrentView();
-          });
-        });
-
-        document.querySelectorAll("[data-adm-del-custom]").forEach(function (btn) {
-          btn.addEventListener("click", function () {
-            if (!requireOwner()) return;
-            const tid = btn.getAttribute("data-adm-del-custom");
-            state.tasks.customTasks = (state.tasks.customTasks || []).filter(function (t) {
-              return t.id !== tid;
-            });
-            saveState();
-            showToast("تم حذف المهمة", "success");
-            renderCurrentView();
-          });
-        });
-
         const userSearch = document.getElementById("admUserSearch");
         if (userSearch) {
           userSearch.addEventListener("input", function () {
@@ -4815,6 +4479,7 @@
             ) {
               state.currentUser.stars = exactStars;
             }
+            syncUserRecordToCloud(target);
             saveState();
             showToast("تم تعيين رصيد «" + target.name + "» إلى " + exactStars + " نجمة ⭐", "success");
             renderCurrentView();
@@ -4841,6 +4506,7 @@
             ) {
               state.currentUser.stars = target.stars;
             }
+            syncUserRecordToCloud(target);
             saveState();
             showToast("تم تحديث رصيد «" + target.name + "» (" + (delta > 0 ? "+" + delta : delta) + " ⭐)", "success");
             renderCurrentView();
@@ -4887,15 +4553,39 @@
           });
         }
 
+        const heroArtFile = document.getElementById("admHeroArtFile");
+        if (heroArtFile) {
+          heroArtFile.addEventListener("change", function () {
+            readFileAsDataUrl(heroArtFile, function (dataUrl) {
+              state.ui.tempHeroArt = dataUrl;
+              const prev = document.getElementById("admHeroArtPreview");
+              if (prev && dataUrl) {
+                prev.innerHTML =
+                  '<img src="' + dataUrl + '" alt="صورة الواجهة" style="width:72px;height:72px;object-fit:cover;border-radius:12px;" />';
+              }
+            });
+          });
+        }
+
         const saveSettingsBtn = document.getElementById("admSaveSettingsBtn");
         if (saveSettingsBtn) {
           saveSettingsBtn.addEventListener("click", function () {
             if (!requireOwner()) return;
             state.storeSettings.name = document.getElementById("admSiteName")?.value.trim() || "متجر Lolo 🎀🍑";
             state.storeSettings.subtitle = document.getElementById("admSiteSub")?.value.trim() || "متجرك داخل تيليجرام";
+            state.storeSettings.heroPill = document.getElementById("admHeroPill")?.value.trim() || state.storeSettings.heroPill;
             state.storeSettings.heroTitle = document.getElementById("admHeroTitle")?.value.trim() || "شاهد و تدلع حياتي 💋";
+            state.storeSettings.heroDesc = document.getElementById("admHeroDesc")?.value.trim() || state.storeSettings.heroDesc;
+            state.storeSettings.browseBtnText = document.getElementById("admBrowseBtnText")?.value.trim() || "تصفح المتجر ←";
+            state.storeSettings.earnBtnText = document.getElementById("admEarnBtnText")?.value.trim() || "⭐ اكسب نجوم";
+            state.storeSettings.categoriesTitle = document.getElementById("admCatsTitle")?.value.trim() || "أقسام المتجر";
+            state.storeSettings.categoriesSub = document.getElementById("admCatsSub")?.value.trim() || "اختر القسم الذي يناسبك";
+
             if (state.ui.tempSiteLogo) {
               state.storeSettings.logoUrl = state.ui.tempSiteLogo;
+            }
+            if (state.ui.tempHeroArt) {
+              state.storeSettings.heroArtUrl = state.ui.tempHeroArt;
             }
             state.storeSettings.colors = {
               bgPrimary: document.getElementById("admColorBg")?.value || "#09050e",
@@ -4911,7 +4601,7 @@
 
             saveState();
             applyThemeColors();
-            showToast("تم حفظ إعدادات الموقع وتحديث الألوان للجميع", "success");
+            showToast("تم حفظ إعدادات الموقع وتحديثها للجميع", "success");
             renderCurrentView();
           });
         }
