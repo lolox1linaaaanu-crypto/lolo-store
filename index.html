@@ -1286,9 +1286,6 @@
          CONSTANTS, REAL-TIME SYNC & STATE INITIALIZATION
          =================================================================== */
       const STORAGE_KEY = "lolo_store_cloud_v6";
-      const TELEGRAM_BOT_USERNAME = "Lolo1m_bot";
-      const TELEGRAM_BOT_URL = "https://t.me/" + TELEGRAM_BOT_USERNAME;
-      const TELEGRAM_BOT_ID = "9221286484";
       const USERINFO_BOT_URL = "https://t.me/userinfobot";
       const STORE_CHANNEL_URL = "https://t.me/+5ZgrgHg6Lu00OWIy";
 
@@ -1521,22 +1518,38 @@
       }
 
       function getDailyRewardForDay(dayNum) {
-        const arr =
-          state.tasks && Array.isArray(state.tasks.dailyDayStars) && state.tasks.dailyDayStars.length === 10
-            ? state.tasks.dailyDayStars
-            : getDefaultDailyStars();
-        const val = Number(arr[dayNum - 1]);
-        return isNaN(val) ? dayNum : Math.max(0, val);
+        const idx = Math.max(0, Math.min(9, (Number(dayNum) || 1) - 1));
+        const arr = (state && state.tasks && state.tasks.dailyDayStars) || getDefaultDailyStars();
+        const val = Number(arr[idx]);
+        return isNaN(val) ? idx + 1 : Math.max(0, val);
       }
 
       function getInviteRewardStars() {
-        const v = Number(state.tasks && state.tasks.inviteRewardStars);
-        return isNaN(v) ? 15 : Math.max(0, v);
+        const val = Number(state && state.tasks && state.tasks.inviteRewardStars);
+        return isNaN(val) ? 15 : Math.max(0, val);
       }
 
       function getFirstBuyRewardStars() {
-        const v = Number(state.tasks && state.tasks.firstPurchaseRewardStars);
-        return isNaN(v) ? 10 : Math.max(0, v);
+        const val = Number(state && state.tasks && state.tasks.firstPurchaseRewardStars);
+        return isNaN(val) ? 10 : Math.max(0, val);
+      }
+
+      function getDisplayedMembersCount() {
+        if (state && state.manualOverrides && state.manualOverrides.useManualUsers) {
+          const forced = Number(state.manualOverrides.manualUsersCount);
+          return isNaN(forced) ? 0 : Math.max(0, Math.floor(forced));
+        }
+        return Array.isArray(state && state.users) ? state.users.length : 0;
+      }
+
+      function getDisplayedSalesCount() {
+        if (state && state.manualOverrides && state.manualOverrides.useManualSales) {
+          const forcedSales = Number(state.manualOverrides.manualSalesStars);
+          return isNaN(forcedSales) ? 0 : Math.max(0, forcedSales);
+        }
+        return (state && Array.isArray(state.orders) ? state.orders : []).reduce(function (s, o) {
+          return s + (Number(o.finalStars) || 0);
+        }, 0);
       }
 
       function saveState() {
@@ -1582,23 +1595,98 @@
       }
 
       function syncUserRecordToCloud(userObj) {
-        if (!firestoreDb || !userObj || !userObj.id) return;
+        if (!userObj) return;
+        const docKey = String(
+          userObj.id ||
+            userObj.telegramId ||
+            (userObj.email ? userObj.email.replace(/[^a-zA-Z0-9_-]/g, "_") : "") ||
+            Date.now()
+        );
+        const normalizedRecord = {
+          ...userObj,
+          id: docKey,
+          name: String(userObj.name || "زائر المتجر").trim(),
+          telegram: String(userObj.telegram || "@غير_محدد").trim(),
+          telegramId: String(userObj.telegramId || "غير محدد").trim(),
+          email: String(userObj.email || "غير مسجل بعد").trim(),
+          stars: Number(userObj.stars) || 0,
+          tier: String(userObj.tier || "عادي"),
+          loggedIn: Boolean(userObj.loggedIn),
+          lastLoginAt: String(userObj.lastLoginAt || userObj.lastSeen || new Date().toLocaleString("ar-EG")),
+          lastSeen: String(userObj.lastSeen || new Date().toLocaleString("ar-EG")),
+          updatedAt: Date.now()
+        };
+
+        // Always keep real registered users in state.users so Admin sees who logged in,
+        // while getDisplayedMembersCount() honors admin's exact manualUsersCount lock for everyone.
+        state.users = Array.isArray(state.users) ? state.users : [];
+        const existingIdx = state.users.findIndex(function (u) {
+          return (
+            String(u.id) === docKey ||
+            (normalizedRecord.telegramId !== "غير محدد" &&
+              String(u.telegramId) === normalizedRecord.telegramId) ||
+            (normalizedRecord.email !== "غير مسجل بعد" &&
+              String(u.email || "").toLowerCase() === normalizedRecord.email.toLowerCase())
+          );
+        });
+        if (existingIdx !== -1) {
+          state.users[existingIdx] = { ...state.users[existingIdx], ...normalizedRecord };
+        } else {
+          state.users.unshift(normalizedRecord);
+        }
+
         try {
-          firestoreDb
-            .collection("lolo_users")
-            .doc(String(userObj.id))
-            .set({ ...userObj, updatedAt: Date.now() }, { merge: true })
-            .catch(function () {});
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          if (realtimeChannel && !isApplyingRemoteSnapshot) {
+            realtimeChannel.postMessage({
+              type: "USER_LOGIN_SYNC",
+              user: normalizedRecord,
+              users: state.users,
+              manualOverrides: state.manualOverrides,
+              ts: Date.now()
+            });
+          }
         } catch (_) {}
+
+        if (firestoreDb) {
+          try {
+            firestoreDb
+              .collection("lolo_users")
+              .doc(docKey)
+              .set(normalizedRecord, { merge: true })
+              .catch(function () {});
+
+            firestoreDb
+              .collection("lolo_stores")
+              .doc(SHARED_DOC_ID)
+              .set(
+                {
+                  users: state.users,
+                  latestLoggedInUser: normalizedRecord,
+                  manualOverrides: state.manualOverrides,
+                  updatedAt: Date.now()
+                },
+                { merge: true }
+              )
+              .catch(function () {});
+          } catch (_) {}
+        }
       }
 
       function initFirebaseCloudSync() {
         if (realtimeChannel) {
           realtimeChannel.onmessage = function (ev) {
-            if (!ev || !ev.data || ev.data.type !== "STATE_UPDATED") return;
+            if (!ev || !ev.data) return;
+            if (ev.data.type !== "STATE_UPDATED" && ev.data.type !== "USER_LOGIN_SYNC") return;
             try {
               isApplyingRemoteSnapshot = true;
               loadState();
+              if (ev.data.type === "USER_LOGIN_SYNC" && Array.isArray(ev.data.users)) {
+                state.users = ev.data.users;
+              }
+              if (ev.data.manualOverrides) {
+                state.manualOverrides = { ...state.manualOverrides, ...ev.data.manualOverrides };
+              }
               applyThemeColors();
               renderCurrentView();
             } catch (_) {
@@ -1696,6 +1784,7 @@
                   }
                 }
                 if (remote.manualOverrides) {
+                  // Always apply admin's exact manual overrides (including members count lock) across all clients
                   state.manualOverrides = { ...state.manualOverrides, ...remote.manualOverrides };
                 }
                 if (remote.starsStats) {
@@ -1712,6 +1801,26 @@
                 isApplyingRemoteSnapshot = false;
               }
             });
+
+          if (state.currentUser && isOwnerEmail(state.currentUser.email)) {
+            firestoreDb.collection("lolo_topup_requests").onSnapshot(function (snapshot) {
+              try {
+                if (!snapshot) return;
+                const requests = [];
+                snapshot.forEach(function (doc) {
+                  if (doc && doc.exists) requests.push({ id: doc.id, ...doc.data() });
+                });
+                requests.sort(function (a, b) { return (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0); });
+                isApplyingRemoteSnapshot = true;
+                state.topUpRequests = requests;
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                if (state.adminSection === "overview" || state.adminSection === "orders") renderCurrentView();
+              } catch (_) {
+              } finally {
+                isApplyingRemoteSnapshot = false;
+              }
+            });
+          }
 
           firestoreDb.collection("lolo_users").onSnapshot(function (snapshot) {
             try {
@@ -1872,7 +1981,11 @@
             if (tgId) user.telegramId = tgId;
             if (opts.name) user.name = ownerName;
             if (ownerEmail) user.email = ownerEmail;
+            user.loggedIn = Boolean(opts.loggedIn !== undefined ? opts.loggedIn : state.currentUser.loggedIn);
             user.lastSeen = nowText;
+            if (opts.loggedIn) {
+              user.lastLoginAt = nowText;
+            }
             user.stars = Number(state.currentUser.stars) || Number(user.stars) || 0;
             user.tier = state.currentUser.tier || user.tier || "عادي";
           } else {
@@ -1884,7 +1997,9 @@
               email: ownerEmail || "غير مسجل بعد",
               stars: Number(state.currentUser.stars) || 0,
               tier: state.currentUser.tier || "عادي",
+              loggedIn: Boolean(opts.loggedIn !== undefined ? opts.loggedIn : state.currentUser.loggedIn),
               registeredAt: nowText,
+              lastLoginAt: nowText,
               lastSeen: nowText
             };
             state.users.unshift(user);
@@ -2025,7 +2140,8 @@
           name: state.currentUser.name,
           telegram: formatted,
           telegramId: validTgId,
-          email: state.currentUser.email
+          email: state.currentUser.email,
+          loggedIn: true
         });
 
         if (errEl) errEl.classList.add("hidden");
@@ -2277,9 +2393,7 @@
          =================================================================== */
       function renderHomeView() {
         const s = state.storeSettings;
-        const displayedUsers = state.manualOverrides.useManualUsers
-          ? Number(state.manualOverrides.manualUsersCount) || 0
-          : (state.users || []).length;
+        const displayedUsers = getDisplayedMembersCount();
 
         const heroArtHtml = s.heroArtUrl
           ? '<img src="' + escapeHtml(s.heroArtUrl) + '" alt="صورة الواجهة" />'
@@ -3310,7 +3424,8 @@
               name: state.currentUser.name,
               telegram: state.currentUser.telegram || state.telegramGate.enteredHandle,
               telegramId: state.currentUser.telegramId || state.telegramGate.enteredTelegramId,
-              email: emailVal
+              email: emailVal,
+              loggedIn: true
             });
 
             saveState();
@@ -3342,25 +3457,18 @@
         }).join("");
 
         openActionModal(
-          "شحن الرصيد 🌟",
-          '<p style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">اختر الباقة ثم اكتب اسمك داخل تيليجرام ليتم فتح بوت @Lolo1m_bot تلقائياً.</p>' +
+          "طلب شحن الرصيد 🌟",
+          '<p style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">اختر الباقة وأرسل الطلب مباشرة إلى إدارة المتجر. ستظهر حالة الطلب في لوحة الأدمن.</p>' +
             '<div class="packages-grid">' +
             pkgButtons +
             "</div>" +
             '<div style="margin-bottom:12px;">' +
-            '<label class="field-label" for="topUpTgInput">اسمك داخل تيليجرام *</label>' +
+            '<label class="field-label" for="topUpTgInput">اسم المستخدم للتواصل (اختياري)</label>' +
             '<input type="text" id="topUpTgInput" class="input-field" value="' +
             escapeHtml(state.currentUser.telegram || state.telegramGate.enteredHandle || "") +
-            '" placeholder="اكتب اسمك أو يوزرك في تيليجرام" />' +
+            '" placeholder="اسم المستخدم أو وسيلة التواصل" />' +
             "</div>" +
-            '<button type="button" class="btn btn-primary btn-block" id="topUpGoBotBtn">🚀 شحن وفتح بوت تيليجرام (@Lolo1m_bot)</button>' +
-            '<div style="margin-top:8px;text-align:center;">' +
-            '<a href="' +
-            TELEGRAM_BOT_URL +
-            '" target="_blank" rel="noopener noreferrer" style="font-size:12px;color:var(--accent-secondary);">فتح البوت مباشرة: ' +
-            TELEGRAM_BOT_URL +
-            "</a>" +
-            "</div>"
+            '<button type="button" class="btn btn-primary btn-block" id="topUpSubmitBtn">📨 إرسال طلب الشحن إلى الأدمن</button>'
         );
 
         document.querySelectorAll("[data-pkg-val]").forEach(function (btn) {
@@ -3374,35 +3482,38 @@
           });
         });
 
-        const goBotBtn = document.getElementById("topUpGoBotBtn");
-        if (goBotBtn) {
-          goBotBtn.addEventListener("click", function () {
-            const tgName = document.getElementById("topUpTgInput")?.value.trim() || "";
-            if (!tgName) {
-              showToast("يرجى كتابة اسمك داخل تيليجرام أولاً قبل الضغط على شحن", "error");
-              return;
-            }
+        const submitTopUpBtn = document.getElementById("topUpSubmitBtn");
+        if (submitTopUpBtn) {
+          submitTopUpBtn.addEventListener("click", function () {
+            const contactName = document.getElementById("topUpTgInput")?.value.trim() || "";
             const starsAmt = Number(state.ui.selectedTopUpPackage) || 100;
-            state.currentUser.telegram = normalizeTelegramHandle(tgName);
-            state.topUpRequests.unshift({
-              id: "TOP-" + Math.floor(100000 + Math.random() * 900000),
-              telegramName: tgName,
-              telegramId: state.currentUser.telegramId || state.telegramGate.enteredTelegramId || "غير محدد",
-              botId: TELEGRAM_BOT_ID,
+            const request = {
+              id: "TOP-" + Date.now() + "-" + Math.floor(Math.random() * 10000),
+              userId: String(state.currentUser.id || state.currentUser.telegramId || ""),
+              buyerName: String(state.currentUser.name || "مستخدم المتجر"),
+              email: String(state.currentUser.email || ""),
+              telegramId: String(state.currentUser.telegramId || state.telegramGate.enteredTelegramId || "غير محدد"),
+              contactName: contactName,
               stars: starsAmt,
-              status: "بانتظار التأكيد",
+              status: "بانتظار مراجعة الأدمن",
               createdAt: new Date().toLocaleString("ar-EG"),
-              botUrl: TELEGRAM_BOT_URL
-            });
+              createdAtMs: Date.now()
+            };
+            state.topUpRequests = Array.isArray(state.topUpRequests) ? state.topUpRequests : [];
+            state.topUpRequests.unshift(request);
             saveState();
-            showToast("تم تسجيل طلب " + starsAmt + " نجمه 🌟 وجاري فتح @Lolo1m_bot", "success");
-
-            try {
-              const opened = window.open(TELEGRAM_BOT_URL, "_blank", "noopener,noreferrer");
-              if (!opened) {
-                window.location.href = TELEGRAM_BOT_URL;
-              }
-            } catch (_) {}
+            if (firestoreDb) {
+              firestoreDb.collection("lolo_topup_requests").doc(request.id).set(request)
+                .then(function () {
+                  showToast("تم إرسال طلب الشحن إلى الأدمن بنجاح", "success");
+                  closeActionModal();
+                })
+                .catch(function () {
+                  showToast("تعذر إرسال الطلب للسحابة. تحقق من إعدادات Firebase وصلاحيات Firestore", "error");
+                });
+            } else {
+              showToast("تم حفظ الطلب على هذا الجهاز فقط. اربط Firebase ليصل للأدمن على أجهزته", "warning");
+            }
           });
         }
       }
@@ -3665,15 +3776,8 @@
         }
 
         const sec = state.adminSection || "overview";
-        const realSales = (state.orders || []).reduce(function (s, o) {
-          return s + (Number(o.finalStars) || 0);
-        }, 0);
-        const displayedSales = state.manualOverrides.useManualSales
-          ? Number(state.manualOverrides.manualSalesStars) || 0
-          : realSales;
-        const displayedUsers = state.manualOverrides.useManualUsers
-          ? Number(state.manualOverrides.manualUsersCount) || 0
-          : (state.users || []).length;
+        const displayedSales = getDisplayedSalesCount();
+        const displayedUsers = getDisplayedMembersCount();
 
         const tabs = [
           { id: "overview", label: "📊 الرئيسية" },
@@ -3711,12 +3815,13 @@
                     return (
                       '<div class="list-record">' +
                       '<div style="display:flex;justify-content:space-between;"><strong>' +
-                      escapeHtml(tr.telegramName) +
+                      escapeHtml(tr.buyerName || tr.contactName || "مستخدم المتجر") +
                       '</strong><span class="badge badge-star">' +
                       Number(tr.stars) +
                       " 🌟</span></div>" +
                       '<div style="font-size:11px;color:#a7f3d0;">ID: ' +
                       escapeHtml(tr.telegramId || "غير محدد") +
+                      " • البريد: " + escapeHtml(tr.email || "غير مسجل") +
                       " • الحالة: " +
                       escapeHtml(tr.status) +
                       " • " +
@@ -3764,7 +3869,7 @@
             "</div>" +
             '<button type="button" class="btn btn-warning btn-sm" id="admSaveOverridesBtn" style="margin-top:6px;">حفظ الأرقام</button>' +
             "</div>" +
-            '<div><strong style="font-size:13px;color:#a7f3d0;">آخر طلبات شحن الرصيد</strong><div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">' +
+            '<div><strong style="font-size:13px;color:#a7f3d0;">طلبات شحن الرصيد الواردة مباشرة</strong><div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">' +
             topUpsHtml +
             "</div></div>";
         } else if (sec === "products") {
@@ -4200,12 +4305,43 @@
         if (saveOverridesBtn) {
           saveOverridesBtn.addEventListener("click", function () {
             if (!requireOwner()) return;
-            state.manualOverrides.manualSalesStars = Number(document.getElementById("admManualSales")?.value) || 0;
-            state.manualOverrides.manualUsersCount = Number(document.getElementById("admManualUsers")?.value) || 0;
-            state.manualOverrides.useManualSales = Boolean(document.getElementById("admUseManualSales")?.checked);
-            state.manualOverrides.useManualUsers = Boolean(document.getElementById("admUseManualUsers")?.checked);
+            const salesInputVal = Number(document.getElementById("admManualSales")?.value);
+            const usersInputVal = Number(document.getElementById("admManualUsers")?.value);
+            const useSalesChecked = Boolean(document.getElementById("admUseManualSales")?.checked);
+            const useUsersChecked = Boolean(document.getElementById("admUseManualUsers")?.checked);
+
+            state.manualOverrides.manualSalesStars = isNaN(salesInputVal) ? 0 : Math.max(0, salesInputVal);
+            // If admin enters a members count and clicks save, lock it across everyone immediately
+            state.manualOverrides.manualUsersCount = isNaN(usersInputVal) ? 0 : Math.max(0, Math.floor(usersInputVal));
+            state.manualOverrides.useManualSales = useSalesChecked;
+            state.manualOverrides.useManualUsers = useUsersChecked || state.manualOverrides.manualUsersCount > 0;
+
             saveState();
-            showToast("تم حفظ الأرقام وتحديثها للجميع", "success");
+            if (firestoreDb) {
+              try {
+                firestoreDb
+                  .collection("lolo_stores")
+                  .doc(SHARED_DOC_ID)
+                  .set(
+                    {
+                      manualOverrides: state.manualOverrides,
+                      updatedAt: Date.now()
+                    },
+                    { merge: true }
+                  )
+                  .catch(function () {});
+              } catch (_) {}
+            }
+            if (realtimeChannel) {
+              try {
+                realtimeChannel.postMessage({
+                  type: "STATE_UPDATED",
+                  manualOverrides: state.manualOverrides,
+                  ts: Date.now()
+                });
+              } catch (_) {}
+            }
+            showToast("تم حفظ الأرقام وتثبيت عدد الأعضاء للجميع (" + getDisplayedMembersCount() + ")", "success");
             renderCurrentView();
           });
         }
@@ -4694,13 +4830,8 @@
           applyThemeColors();
           syncMandatoryAnnouncementModal();
 
-          const hasHandle = Boolean(state.telegramGate && state.telegramGate.enteredHandle);
-          const hasValidId = Boolean(
-            state.telegramGate && normalizeTelegramId(state.telegramGate.enteredTelegramId)
-          );
-          if (state.announcement && state.announcement.active && (!state.adAccepted || !hasHandle || !hasValidId)) {
-            return;
-          }
+          // لا توقف رسم الصفحة عند ظهور إعلان الدخول؛ اعرض المتجر دائماً
+          // واترك نافذة الإعلان تظهر فوقه عند الحاجة.
 
           document.querySelectorAll("#bottomNav .nav-btn").forEach(function (btn) {
             btn.classList.toggle("active", btn.getAttribute("data-tab") === state.activeTab);
