@@ -33,8 +33,19 @@ service cloud.firestore {
       allow create: if isOwner() || request.resource.data.id == docId;
     }
     match /lolo_topups/{docId} {
-      allow read, update, delete: if isOwner();
+      // الزائر يقرأ طلبه بالرقم فقط (get) ولا يستطيع سرد كل الطلبات
+      allow get: if true;
+      allow list, delete: if isOwner();
       allow create: if isOwner() || request.resource.data.id == docId;
+      // الزائر يقدر فقط يلغي طلبه المعلّق
+      allow update: if isOwner() || (
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status == 'ملغي'
+        && resource.data.status in ['بانتظار الدفع', 'بانتظار التأكيد']
+      );
     }
+
+    // سجل مدفوعات البوت: يكتب فيه البوت فقط (Admin SDK) — لا وصول من المتصفح
+    match /lolo_payments/{docId} { allow read, write: if false; }
   }
 }
