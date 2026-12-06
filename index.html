@@ -2414,7 +2414,7 @@
             telegramId: tgId,
             email: String(cu.email || ""),
             stars: Number(cu.stars) || 0,
-            tier: String(cu.tier || "عادي")
+            tier: String(cu.tier || "عادي") + (cu.tier && cu.tier !== "عادي" && Number(cu.tierUntil) > 0 ? "|" + Number(cu.tierUntil) : "")
           };
           const h = stableStringify(rec);
           const key = "u:" + tgId;
@@ -4882,7 +4882,43 @@
         });
       }
 
+      function parseTier(t) {
+        const str = String(t || "عادي");
+        const i = str.indexOf("|");
+        const name = (i < 0 ? str : str.slice(0, i)) || "عادي";
+        const until = i < 0 ? 0 : Number(str.slice(i + 1)) || 0;
+        if (name !== "عادي" && until && until < Date.now()) return { name: "عادي", until: 0 };
+        return { name: name, until: until };
+      }
+      function tierLabelText(t) {
+        const x = parseTier(t);
+        if (x.name === "عادي") return "ليس معه VIP";
+        const icon = x.name === "VIP+" ? "💎 " : "👑 ";
+        if (!x.until) return icon + x.name;
+        return icon + x.name + " • باقي " + Math.max(1, Math.ceil((x.until - Date.now()) / 86400000)) + " يوم";
+      }
+      function expireTier() {
+        const cu = state && state.currentUser;
+        if (!cu) return;
+        if (cu.tier && cu.tier !== "عادي" && Number(cu.tierUntil) > 0 && Number(cu.tierUntil) < Date.now()) {
+          cu.tier = "عادي";
+          cu.tierUntil = 0;
+          try { saveState(); } catch (_) {}
+        }
+      }
+      function vipStatusHtml(level) {
+        expireTier();
+        const cu = state.currentUser || {};
+        const cur = cu.tier || "عادي";
+        const blocked = level === "VIP" ? cur === "VIP" || cur === "VIP+" : cur === "VIP+";
+        if (!blocked) return "";
+        const until = Number(cu.tierUntil) || 0;
+        const left = until ? Math.max(1, Math.ceil((until - Date.now()) / 86400000)) : 0;
+        return '<div style="font-size:11px;color:#a7f3d0;margin:6px 0;">✅ مفعّل عندك' + (left ? " — باقي " + left + " يوم، تقدر تجدد بعد الانتهاء" : " — دائم") + "</div>";
+      }
+
       function openVipModal() {
+        expireTier();
         const v = state.vipConfig || {};
         openActionModal(
           "عضويات VIP و VIP+",
@@ -4892,7 +4928,7 @@
             " ⭐ / " +
             Number(v.vipDays || 30) +
             " يوم</span></div>" +
-            '<button type="button" class="btn btn-primary btn-sm" id="buyVipNowBtn">اشتراك VIP الآن</button>' +
+            (vipStatusHtml("VIP") || '<button type="button" class="btn btn-primary btn-sm" id="buyVipNowBtn">اشتراك VIP الآن</button>') +
             "</div>" +
             '<div class="list-record">' +
             '<div style="display:flex;justify-content:space-between;"><strong>💎 عضوية VIP+</strong><span class="badge badge-star">' +
@@ -4900,7 +4936,7 @@
             " ⭐ / " +
             Number(v.vipPlusDays || 30) +
             " يوم</span></div>" +
-            '<button type="button" class="btn btn-warning btn-sm" id="buyVipPlusNowBtn">اشتراك VIP+ الآن</button>' +
+            (vipStatusHtml("VIP+") || '<button type="button" class="btn btn-warning btn-sm" id="buyVipPlusNowBtn">اشتراك VIP+ الآن</button>') +
             "</div>"
         );
 
@@ -4908,6 +4944,8 @@
         if (buyVip) {
           buyVip.addEventListener("click", function () {
             const cost = Number(v.vipPrice) || 150;
+            expireTier();
+            if (state.currentUser.tier === "VIP" || state.currentUser.tier === "VIP+") { showToast("عضويتك فعّالة — تقدر تجدد بعد الانتهاء", "error"); return; }
             if ((Number(state.currentUser.stars) || 0) < cost) {
               showToast("رصيد النجوم غير كافٍ", "error");
               return;
@@ -4916,6 +4954,7 @@
             state.starsStats.used = (Number(state.starsStats.used) || 0) + cost;
             recordSale("عضوية VIP", cost, "vip");
             state.currentUser.tier = "VIP";
+            state.currentUser.tierUntil = Date.now() + (Number(v.vipDays) || 30) * 86400000;
             saveState();
             closeActionModal();
             showToast("تم تفعيل عضوية VIP 👑", "success");
@@ -4927,6 +4966,8 @@
         if (buyVipPlus) {
           buyVipPlus.addEventListener("click", function () {
             const cost = Number(v.vipPlusPrice) || 350;
+            expireTier();
+            if (state.currentUser.tier === "VIP+") { showToast("عضويتك فعّالة — تقدر تجدد بعد الانتهاء", "error"); return; }
             if ((Number(state.currentUser.stars) || 0) < cost) {
               showToast("رصيد النجوم غير كافٍ", "error");
               return;
@@ -4935,6 +4976,7 @@
             state.starsStats.used = (Number(state.starsStats.used) || 0) + cost;
             recordSale("عضوية VIP+", cost, "vip");
             state.currentUser.tier = "VIP+";
+            state.currentUser.tierUntil = Date.now() + (Number(v.vipPlusDays) || 30) * 86400000;
             saveState();
             closeActionModal();
             showToast("تم تفعيل عضوية VIP+ 💎", "success");
@@ -5405,6 +5447,30 @@
           "</div>" +
           '<div style="font-size:10px;color:var(--text-muted);margin:4px 0;">تقدر تحدد لكل مستخدم من تبويب المستخدمين: افتراضي / مجاني / مدفوع، وتحدد سعراً خاصاً لكل منتج من قائمة المنتجات. تُدفع الرسوم مرة واحدة لكل منتج.</div>' +
           '<button type="button" class="btn btn-warning btn-sm" id="admSaveDlBtn">💾 حفظ إعدادات التحميل</button>' +
+          '<div style="margin-top:10px;"><strong style="font-size:12px;">👥 اختر من يدفع الرسوم (كل المسجلين)</strong>' +
+          '<input type="text" class="input-field" id="admDlUserFilter" placeholder="ابحث عن شخص..." style="margin:6px 0;" />' +
+          '<div style="display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto;">' +
+          ((state.users || []).length
+            ? (state.users || [])
+                .map(function (u) {
+                  const label = tierLabelText(u.tier);
+                  return (
+                    '<div class="list-record" data-dl-user-row="' + escapeHtml(String((u.name || "") + " " + (u.telegram || "") + " " + (u.telegramId || "")).toLowerCase()) + '" style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
+                    '<div style="min-width:0;"><strong style="font-size:12px;">' + escapeHtml(u.name || "مستخدم") + '</strong> ' +
+                    '<span class="badge badge-star" style="font-size:10px;">' + escapeHtml(label) + "</span>" +
+                    '<div style="font-size:10px;color:var(--text-muted);">' + escapeHtml(u.telegram || "") + " • ID: " + escapeHtml(String(u.telegramId || "")) + "</div></div>" +
+                    '<select class="select-field" style="width:auto;padding:4px 8px;font-size:11px;" data-adm-dlmode="' + escapeHtml(u.id) + '">' +
+                    [["default", "افتراضي"], ["free", "مجاني"], ["paid", "يدفع رسوم"]]
+                      .map(function (m) {
+                        return '<option value="' + m[0] + '"' + ((u.dlMode || "default") === m[0] ? " selected" : "") + ">" + m[1] + "</option>";
+                      })
+                      .join("") +
+                    "</select></div>"
+                  );
+                })
+                .join("")
+            : '<div style="font-size:11px;color:var(--text-muted);">لا يوجد مستخدمون مسجلون بعد.</div>') +
+          "</div></div>" +
           "</div>"
         );
       }
@@ -6060,7 +6126,7 @@
                       '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
                       '<div><strong style="font-size:13px;">' +
                       escapeHtml(u.name || "صاحب الحساب") +
-                      '</strong> <span class="badge badge-vip">' +
+                      '</strong> <span class="badge badge-star">' + escapeHtml(tierLabelText(u.tier)) + '</span> <span class="badge badge-vip">' +
                       escapeHtml(u.telegram || "@غير_محدد") +
                       "</span></div>" +
                       '<span class="badge badge-star">' +
@@ -6338,6 +6404,15 @@
             saveState();
             showToast("تم حذف " + n + " فاتورة ملغاة", "success");
             renderCurrentView();
+          });
+        }
+        const dlf = document.getElementById("admDlUserFilter");
+        if (dlf) {
+          dlf.addEventListener("input", function () {
+            const q = dlf.value.trim().toLowerCase();
+            document.querySelectorAll("[data-dl-user-row]").forEach(function (r) {
+              r.style.display = !q || (r.getAttribute("data-dl-user-row") || "").indexOf(q) !== -1 ? "" : "none";
+            });
           });
         }
         all("[data-adm-dlmode]", function (sel) {
@@ -7168,6 +7243,7 @@
       function renderCurrentView() {
         try {
           if (!state) state = getDefaultState();
+          expireTier();
           applyThemeColors();
           syncMandatoryAnnouncementModal();
 
