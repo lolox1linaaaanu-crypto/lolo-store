@@ -1792,6 +1792,8 @@
             downloadFeeFor: "all",
             maxVideoSeconds: 120,
             protectContent: true,
+            watermarkText: "X:@linaXa_L",
+            watermarkOpacity: 14,
             colors: Object.assign({}, DEFAULT_COLORS)
           },
           categories: [],
@@ -2955,21 +2957,25 @@
       // ---- content protection (deterrent only: web apps cannot truly block screenshots)
       function applyContentProtection() {
         try {
-          const on = !(state.storeSettings && state.storeSettings.protectContent === false) && !ownerAuthorized();
+          const st = state.storeSettings || {};
+          const on = st.protectContent !== false && !ownerAuthorized();
           document.body.classList.toggle("lolo-protect", on);
+          const text = String(st.watermarkText === undefined ? "X:@linaXa_L" : st.watermarkText).trim();
+          const op = Math.max(0, Math.min(100, Number(st.watermarkOpacity === undefined ? 14 : st.watermarkOpacity)));
           let wm = document.getElementById("loloWm");
-          if (!on) { if (wm) wm.remove(); return; }
-          const tid = (state.currentUser && state.currentUser.telegramId) || (state.telegramGate && state.telegramGate.enteredTelegramId) || "";
-          const label = "ID " + tid;
+          if (!text || op <= 0) { if (wm) wm.remove(); return; }
           if (!wm) {
             wm = document.createElement("div");
             wm.id = "loloWm";
             wm.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:9998;";
             document.body.appendChild(wm);
           }
-          if (wm.getAttribute("data-l") !== label) {
-            wm.setAttribute("data-l", label);
-            const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='220' height='140'><text x='10' y='80' fill='white' fill-opacity='0.13' font-size='15' font-family='sans-serif' transform='rotate(-25 110 70)'>" + label.replace(/[<&>]/g, "") + "</text></svg>";
+          const key = text + "|" + op;
+          if (wm.getAttribute("data-l") !== key) {
+            wm.setAttribute("data-l", key);
+            const safe = text.replace(/[<>&"']/g, "");
+            const w = Math.max(200, Math.min(520, safe.length * 11 + 80));
+            const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='" + w + "' height='150'><text x='" + (w / 2) + "' y='80' text-anchor='middle' fill='white' fill-opacity='" + (op / 100).toFixed(2) + "' font-size='17' font-weight='bold' font-family='sans-serif' transform='rotate(-25 " + (w / 2) + " 75)'>" + safe + "</text></svg>";
             wm.style.backgroundImage = "url(\"data:image/svg+xml;utf8," + encodeURIComponent(svg) + "\")";
           }
         } catch (_) {}
@@ -5340,6 +5346,13 @@
             out.push(it);
           });
         });
+        if (ownerAuthorized()) {
+          (state.products || []).forEach(function (p) {
+            if (!p || seen[p.id]) return;
+            seen[p.id] = true;
+            out.push({ productId: p.id, name: p.name, plan: "ONCE" });
+          });
+        }
         return out;
       }
 
@@ -5487,7 +5500,7 @@
             : "") +
           "</section>" +
           '<section class="glass-card" id="myPurchasesSection">' +
-          '<h3 class="section-title" style="margin-bottom:10px;">🎁 منتجاتي المشتراة</h3>' +
+          '<h3 class="section-title" style="margin-bottom:10px;">🎁 منتجاتي المشتراة (' + getMyPurchasedItems().length + ')</h3>' +
           renderMyPurchasesHtml() +
           "</section>" +
           ownerDashboardHtml +
@@ -5709,6 +5722,8 @@
           "</div>" +
           '<div class="form-row-2"><div><label class="field-label">🎬 أقصى مدة للفيديو (ثانية)</label><input type="number" min="10" max="300" id="admMaxVid" class="input-field" value="' + (Number(st.maxVideoSeconds) || 120) + '" /></div>' +
           '<div><label class="field-label">🛡️ حماية المحتوى (علامة مائية + منع النسخ)</label><select id="admProtect" class="select-field"><option value="1"' + (st.protectContent === false ? "" : " selected") + '>مفعّلة</option><option value="0"' + (st.protectContent === false ? " selected" : "") + ">متوقفة</option></select></div></div>" +
+          '<div class="form-row-2"><div><label class="field-label">💧 نص العلامة المائية (اكتب أي شي، فاضي = بدون علامة)</label><input type="text" id="admWmText" class="input-field" value="' + escapeHtml(st.watermarkText === undefined ? "X:@linaXa_L" : st.watermarkText) + '" /></div>' +
+          '<div><label class="field-label">🌫️ الشفافية: <span id="admWmOpVal">' + (st.watermarkOpacity === undefined ? 14 : Number(st.watermarkOpacity)) + '</span>% (0 = مخفية)</label><input type="range" min="0" max="100" id="admWmOp" value="' + (st.watermarkOpacity === undefined ? 14 : Number(st.watermarkOpacity)) + '" style="width:100%;" /></div></div>' +
           '<div style="font-size:10px;color:var(--text-muted);margin:4px 0;">تقدر تحدد لكل مستخدم من تبويب المستخدمين: افتراضي / مجاني / مدفوع، وتحدد سعراً خاصاً لكل منتج من قائمة المنتجات. تُدفع الرسوم مرة واحدة لكل منتج.</div>' +
           '<button type="button" class="btn btn-warning btn-sm" id="admSaveDlBtn">💾 حفظ إعدادات التحميل</button>' +
           '<div style="margin-top:10px;"><strong style="font-size:12px;">👥 اختر من يدفع الرسوم (كل المسجلين)</strong>' +
@@ -6621,6 +6636,9 @@
             state.storeSettings.downloadFeeFor = document.getElementById("admDlFor")?.value === "selected" ? "selected" : "all";
             state.storeSettings.maxVideoSeconds = Math.min(300, Math.max(10, Number(document.getElementById("admMaxVid")?.value) || 120));
             state.storeSettings.protectContent = document.getElementById("admProtect")?.value !== "0";
+            state.storeSettings.watermarkText = (document.getElementById("admWmText")?.value || "").trim();
+            state.storeSettings.watermarkOpacity = Math.max(0, Math.min(100, Number(document.getElementById("admWmOp")?.value)));
+            applyContentProtection();
             saveState();
             showToast("تم حفظ إعدادات التحميل", "success");
             renderCurrentView();
@@ -6673,6 +6691,18 @@
               renderCurrentView();
             });
           });
+        }
+        const wmOp = document.getElementById("admWmOp");
+        if (wmOp) {
+          const live = function () {
+            const v = document.getElementById("admWmOpVal"); if (v) v.textContent = wmOp.value;
+            state.storeSettings.watermarkText = (document.getElementById("admWmText")?.value || "").trim();
+            state.storeSettings.watermarkOpacity = Number(wmOp.value);
+            applyContentProtection();
+          };
+          wmOp.addEventListener("input", live);
+          const wmT = document.getElementById("admWmText");
+          if (wmT) wmT.addEventListener("input", live);
         }
         const dlf = document.getElementById("admDlUserFilter");
         if (dlf) {
@@ -7485,7 +7515,7 @@
         if (topUpBtn) topUpBtn.addEventListener("click", openTopUpModal);
 
         const ordersBtn = document.getElementById("profOrdersBtn");
-        if (ordersBtn) ordersBtn.addEventListener("click", openPurchasesModal);
+        if (ordersBtn) ordersBtn.addEventListener("click", function () { const sec = document.getElementById("myPurchasesSection"); if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" }); else openPurchasesModal(); });
         bindPurchaseDownloadButtons();
 
         const invoicesBtn = document.getElementById("profInvoicesBtn");
