@@ -5221,22 +5221,12 @@
           (state.orders || []).length +
           '</div><div class="stat-mini-lbl">إجمالي الطلبات</div></div>' +
           '<div class="stat-mini"><div class="stat-mini-val" style="color:var(--star-gold);">' +
-          (Number(u.stars) || 0) +
+          ((Number(u.stars) || 0) + (canSeeAdmin ? getAdminWallet().wallet : 0)) +
           ' ⭐</div><div class="stat-mini-lbl">رصيد النجوم</div></div>' +
           '<div class="stat-mini"><div class="stat-mini-val">' +
           (u.categorySubscriptions || []).length +
           '</div><div class="stat-mini-lbl">اشتراكات الأقسام</div></div>' +
           "</div>" +
-          (canSeeAdmin
-            ? (function () {
-                const w = getAdminWallet();
-                return (
-                  '<div class="stat-mini" style="margin-top:10px;border-color:rgba(251,191,36,0.5);">' +
-                  '<div class="stat-mini-val" style="color:var(--star-gold);">💰 ' + w.wallet + ' ⭐</div>' +
-                  '<div class="stat-mini-lbl">رصيد الأدمن • أرباح المبيعات (' + w.count + " طلب)</div></div>"
-                );
-              })()
-            : "") +
           '<div class="menu-grid-2" style="margin-top:14px;">' +
           '<button type="button" class="menu-tile" id="profTopUpBtn">⚡ شحن الرصيد</button>' +
           '<button type="button" class="menu-tile" id="profOrdersBtn">🛍️ مشترياتي</button>' +
@@ -5416,7 +5406,34 @@
         return removed;
       }
 
+      function appConfirm(msg, onYes) {
+        const old = document.getElementById("loloConfirmOv");
+        if (old) old.remove();
+        const ov = document.createElement("div");
+        ov.id = "loloConfirmOv";
+        ov.style.cssText = "position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:20px;";
+        ov.innerHTML = '<div style="background:var(--bg-card,#180d24);border:1px solid var(--accent-primary,#d91b7e);border-radius:16px;padding:18px;max-width:320px;width:100%;text-align:center;color:var(--text-primary,#fff);">' +
+          '<div style="font-size:14px;margin-bottom:14px;line-height:1.7;"></div>' +
+          '<div style="display:flex;gap:8px;"><button type="button" class="btn btn-danger btn-block" data-y>نعم، احذف</button><button type="button" class="btn btn-secondary btn-block" data-n>إلغاء</button></div></div>';
+        ov.firstChild.firstChild.textContent = msg;
+        document.body.appendChild(ov);
+        ov.querySelector("[data-y]").addEventListener("click", function () { ov.remove(); onYes(); });
+        ov.querySelector("[data-n]").addEventListener("click", function () { ov.remove(); });
+      }
+
       function adminDeleteOrders(filterFn) {
+        const delIds = [];
+        (state.orders || []).forEach(function (o) { if (filterFn(o) && o.id) delIds.push(o.id); });
+        delIds.forEach(function (id) {
+          try {
+            if (firestoreDb) {
+              delete cloudHashes["o:" + id];
+              firestoreDb.collection("lolo_orders").doc(String(id)).delete().catch(function (err) {
+                showToast("تعذر حذف الفاتورة من السحابة: " + ((err && err.code) || "خطأ"), "error");
+              });
+            }
+          } catch (_) {}
+        });
         const keep = [];
         let removedCount = 0;
         let archived = 0;
@@ -5737,7 +5754,6 @@
             (state.starsStats.used || 0) +
             '</div><div class="admin-stat-lbl">نجوم موزعة / مستخدمة</div></div>' +
             "</div>" +
-            renderAdminWalletHtml() +
             renderStarsEditorHtml() +
             '<div class="list-record">' +
             '<strong style="font-size:13px;color:var(--admin-orange-bright);">تحكم يدوي في عدد الأعضاء والمبيعات والنجوم المعروضة</strong>' +
@@ -6374,12 +6390,13 @@
         all("[data-adm-del-order]", function (btn) {
           btn.addEventListener("click", function () {
             if (!requireOwner()) return;
-            if (!window.confirm("حذف هذه الفاتورة نهائياً؟")) return;
             const oid = btn.getAttribute("data-adm-del-order");
-            adminDeleteOrders(function (o) { return o.id === oid; });
-            saveState();
-            showToast("تم حذف الفاتورة", "success");
-            renderCurrentView();
+            appConfirm("حذف هذه الفاتورة نهائياً؟", function () {
+              adminDeleteOrders(function (o) { return o.id === oid; });
+              saveState();
+              showToast("تم حذف الفاتورة", "success");
+              renderCurrentView();
+            });
           });
         });
         const delOld = document.getElementById("admDelOldOrdersBtn");
@@ -6388,22 +6405,24 @@
             if (!requireOwner()) return;
             const days = num("admOldDays");
             const cutoff = Date.now() - days * 86400000;
-            if (!window.confirm("حذف كل الفواتير الأقدم من " + days + " يوم؟")) return;
-            const n = adminDeleteOrders(function (o) { return !(Number(o.createdTs) > cutoff); });
-            saveState();
-            showToast("تم حذف " + n + " فاتورة قديمة", "success");
-            renderCurrentView();
+            appConfirm("حذف كل الفواتير الأقدم من " + days + " يوم؟", function () {
+              const n = adminDeleteOrders(function (o) { return !(Number(o.createdTs) > cutoff); });
+              saveState();
+              showToast(n > 0 ? "تم حذف " + n + " فاتورة قديمة" : "ما فيه فواتير أقدم من " + days + " يوم (اكتب 0 لحذف الكل)", n > 0 ? "success" : "error");
+              renderCurrentView();
+            });
           });
         }
         const delCan = document.getElementById("admDelCancelledBtn");
         if (delCan) {
           delCan.addEventListener("click", function () {
             if (!requireOwner()) return;
-            if (!window.confirm("حذف كل الفواتير الملغاة؟")) return;
-            const n = adminDeleteOrders(function (o) { return o.status === "ملغاة"; });
-            saveState();
-            showToast("تم حذف " + n + " فاتورة ملغاة", "success");
-            renderCurrentView();
+            appConfirm("حذف كل الفواتير الملغاة؟", function () {
+              const n = adminDeleteOrders(function (o) { return o.status === "ملغاة"; });
+              saveState();
+              showToast(n > 0 ? "تم حذف " + n + " فاتورة ملغاة" : "ما فيه فواتير ملغاة", n > 0 ? "success" : "error");
+              renderCurrentView();
+            });
           });
         }
         const dlf = document.getElementById("admDlUserFilter");
