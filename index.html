@@ -1794,6 +1794,7 @@
             protectContent: true,
             watermarkText: "X:@linaXa_L",
             watermarkOpacity: 14,
+            watermarkColor: "#ffffff",
             colors: Object.assign({}, DEFAULT_COLORS)
           },
           categories: [],
@@ -2039,8 +2040,12 @@
           .collection(coll)
           .doc(String(id))
           .set(clean)
+          .then(function () {
+            if (coll === "lolo_products" && cloudOwnerUser) showToast("☁️ تم نشر المنتج لكل الناس", "success");
+          })
           .catch(function (err) {
             delete cloudHashes[key];
+            cloudErrorShown = false;
             cloudReportError(err);
           });
       }
@@ -2970,12 +2975,13 @@
             wm.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:9998;";
             document.body.appendChild(wm);
           }
-          const key = text + "|" + op;
+          const col = /^#[0-9a-fA-F]{6}$/.test(st.watermarkColor || "") ? st.watermarkColor : "#ffffff";
+          const key = text + "|" + op + "|" + col;
           if (wm.getAttribute("data-l") !== key) {
             wm.setAttribute("data-l", key);
             const safe = text.replace(/[<>&"']/g, "");
             const w = Math.max(200, Math.min(520, safe.length * 11 + 80));
-            const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='" + w + "' height='150'><text x='" + (w / 2) + "' y='80' text-anchor='middle' fill='white' fill-opacity='" + (op / 100).toFixed(2) + "' font-size='17' font-weight='bold' font-family='sans-serif' transform='rotate(-25 " + (w / 2) + " 75)'>" + safe + "</text></svg>";
+            const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='" + w + "' height='150'><text x='" + (w / 2) + "' y='80' text-anchor='middle' fill='" + col + "' fill-opacity='" + (op / 100).toFixed(2) + "' font-size='17' font-weight='bold' font-family='sans-serif' transform='rotate(-25 " + (w / 2) + " 75)'>" + safe + "</text></svg>";
             wm.style.backgroundImage = "url(\"data:image/svg+xml;utf8," + encodeURIComponent(svg) + "\")";
           }
         } catch (_) {}
@@ -5723,6 +5729,7 @@
           '<div class="form-row-2"><div><label class="field-label">🎬 أقصى مدة للفيديو (ثانية)</label><input type="number" min="10" max="300" id="admMaxVid" class="input-field" value="' + (Number(st.maxVideoSeconds) || 120) + '" /></div>' +
           '<div><label class="field-label">🛡️ حماية المحتوى (علامة مائية + منع النسخ)</label><select id="admProtect" class="select-field"><option value="1"' + (st.protectContent === false ? "" : " selected") + '>مفعّلة</option><option value="0"' + (st.protectContent === false ? " selected" : "") + ">متوقفة</option></select></div></div>" +
           '<div class="form-row-2"><div><label class="field-label">💧 نص العلامة المائية (اكتب أي شي، فاضي = بدون علامة)</label><input type="text" id="admWmText" class="input-field" value="' + escapeHtml(st.watermarkText === undefined ? "X:@linaXa_L" : st.watermarkText) + '" /></div>' +
+          '<div><label class="field-label">🎨 لون العلامة المائية</label><input type="color" id="admWmColor" value="' + (/^#[0-9a-fA-F]{6}$/.test(st.watermarkColor || "") ? st.watermarkColor : "#ffffff") + '" style="width:100%;height:40px;border:none;background:none;" /></div>' +
           '<div><label class="field-label">🌫️ الشفافية: <span id="admWmOpVal">' + (st.watermarkOpacity === undefined ? 14 : Number(st.watermarkOpacity)) + '</span>% (0 = مخفية)</label><input type="range" min="0" max="100" id="admWmOp" value="' + (st.watermarkOpacity === undefined ? 14 : Number(st.watermarkOpacity)) + '" style="width:100%;" /></div></div>' +
           '<div style="font-size:10px;color:var(--text-muted);margin:4px 0;">تقدر تحدد لكل مستخدم من تبويب المستخدمين: افتراضي / مجاني / مدفوع، وتحدد سعراً خاصاً لكل منتج من قائمة المنتجات. تُدفع الرسوم مرة واحدة لكل منتج.</div>' +
           '<button type="button" class="btn btn-warning btn-sm" id="admSaveDlBtn">💾 حفظ إعدادات التحميل</button>' +
@@ -6638,6 +6645,7 @@
             state.storeSettings.protectContent = document.getElementById("admProtect")?.value !== "0";
             state.storeSettings.watermarkText = (document.getElementById("admWmText")?.value || "").trim();
             state.storeSettings.watermarkOpacity = Math.max(0, Math.min(100, Number(document.getElementById("admWmOp")?.value)));
+            state.storeSettings.watermarkColor = document.getElementById("admWmColor")?.value || "#ffffff";
             applyContentProtection();
             saveState();
             showToast("تم حفظ إعدادات التحميل", "success");
@@ -6698,8 +6706,11 @@
             const v = document.getElementById("admWmOpVal"); if (v) v.textContent = wmOp.value;
             state.storeSettings.watermarkText = (document.getElementById("admWmText")?.value || "").trim();
             state.storeSettings.watermarkOpacity = Number(wmOp.value);
+            state.storeSettings.watermarkColor = document.getElementById("admWmColor")?.value || "#ffffff";
             applyContentProtection();
           };
+          const wmC = document.getElementById("admWmColor");
+          if (wmC) wmC.addEventListener("input", live);
           wmOp.addEventListener("input", live);
           const wmT = document.getElementById("admWmText");
           if (wmT) wmT.addEventListener("input", live);
