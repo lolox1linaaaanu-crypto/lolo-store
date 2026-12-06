@@ -1323,6 +1323,7 @@
         </div>
       </div>
       <div class="header-actions">
+        <button type="button" class="icon-btn" id="headerLangBtn" data-notr title="English / عربي">EN</button>
         <button type="button" class="icon-btn" id="headerQuickSearchBtn" title="بحث سريع">🔍</button>
         <button type="button" class="icon-btn" id="headerCartBtn" title="السلة">
           🛍️
@@ -1607,10 +1608,12 @@
         const paid = (state.orders || []).filter(function (o) {
           return o && o.status === "مدفوعة";
         });
-        const earned = paid.reduce(function (sum, o) {
+        let earned = paid.reduce(function (sum, o) {
           return sum + (Number(o.finalStars) || 0);
         }, 0);
+        const archived = Number(state.manualOverrides && state.manualOverrides.earningsArchived) || 0;
         const withdrawn = Number(state.manualOverrides && state.manualOverrides.earningsWithdrawn) || 0;
+        earned += archived;
         return { earned: earned, withdrawn: withdrawn, wallet: Math.max(0, earned - withdrawn), count: paid.length };
       }
 
@@ -1760,7 +1763,6 @@
           },
           storeSettings: {
             name: "متجر Lolo 🎀🍑",
-            downloadStars: 10,
             subtitle: "متجرك داخل تيليجرام • الدفع بالنجوم ⭐",
             heroPill: "⚡ تجربة تسوق سريعة داخل تيليجرام",
             heroTitle: "شاهد و تدلع حياتي 💋",
@@ -1785,6 +1787,9 @@
             statUsersIcon: "👥",
             statUsersLabel: "عضو في المتجر",
             logoUrl: "",
+            downloadFee: 10,
+            downloadEnabled: true,
+            downloadFeeFor: "all",
             colors: Object.assign({}, DEFAULT_COLORS)
           },
           categories: [],
@@ -1838,7 +1843,8 @@
             manualUsersCount: 0,
             useManualStarsBalance: false,
             manualStarsBalance: 0,
-            earningsWithdrawn: 0
+            earningsWithdrawn: 0,
+            earningsArchived: 0
           },
           starsStats: {
             distributed: 0,
@@ -2299,9 +2305,14 @@
           cloudDeleteMissing("lolo_categories", "c:", ids);
         }
         if (cloudLoaded.orders) {
+          const oids = {};
           (state.orders || []).forEach(function (o) {
-            if (o && o.id) cloudSetIfChanged("lolo_orders", o.id, o, "o:" + o.id);
+            if (o && o.id) {
+              oids[o.id] = true;
+              cloudSetIfChanged("lolo_orders", o.id, o, "o:" + o.id);
+            }
           });
+          cloudDeleteMissing("lolo_orders", "o:", oids);
         }
         if (cloudLoaded.topups) {
           (state.topUpRequests || []).forEach(function (t) {
@@ -2343,6 +2354,14 @@
           });
       }
 
+      function cloudSetUserDlMode(tgId, mode) {
+        if (!firestoreDb || !cloudOwnerUser || !tgId) return;
+        try {
+          firestoreDb.collection("lolo_balances").doc(String(tgId)).set({ dlMode: mode }, { merge: true }).catch(function () {});
+          firestoreDb.collection("lolo_users").doc(String(tgId)).set({ dlMode: mode }, { merge: true }).catch(function () {});
+        } catch (_) {}
+      }
+
       function cloudWatchBalance(tgId) {
         if (cloudBalanceUnsub) {
           try { cloudBalanceUnsub(); } catch (_) {}
@@ -2355,6 +2374,12 @@
           .onSnapshot(function (doc) {
             try {
               if (!doc.exists) return;
+              const dm = doc.data().dlMode;
+              const newMode = dm === "free" || dm === "paid" ? dm : "default";
+              if (state.dlMode !== newMode) {
+                state.dlMode = newMode;
+                saveState();
+              }
               const total = Number(doc.data().grantTotal) || 0;
               const key = "lolo_grant_applied_" + tgId;
               let applied = 0;
@@ -2953,6 +2978,7 @@
             }
             state.currentUser.stars = Number(state.currentUser.stars) - price;
             state.starsStats.used = (Number(state.starsStats.used) || 0) + price;
+            recordSale("اشتراك قسم: " + category.name, price, "category");
             const days = category.billingCycle === "YEARLY" ? 365 : 30;
             state.currentUser.categorySubscriptions = (state.currentUser.categorySubscriptions || []).filter(
               function (s) {
@@ -3489,7 +3515,9 @@
                   const isPaid = cat.accessType === "PAID" && (Number(cat.priceStars) || 0) > 0;
                   const unlocked = !isPaid || hasActiveCategorySubscription(cat.id);
                   const cycleText = cat.billingCycle === "YEARLY" ? "سنوي" : "شهري";
-                  const count = (cat.productIds || []).length;
+                  const count = (cat.productIds || []).filter(function (id) {
+                    return (state.products || []).some(function (p) { return p.id === id; });
+                  }).length;
                   return (
                     '<div class="category-card" data-open-cat="' +
                     escapeHtml(cat.id) +
@@ -4501,16 +4529,6 @@
                   ""
               ) || "غير محدد";
 
-            const orderItemsWithMedia = cartItems.map(function (ci) {
-              const prod = (state.products || []).find(function (p) { return p.id === ci.productId; });
-              return Object.assign({}, ci, {
-                name: (prod && prod.name) || ci.name || "منتج",
-                mediaUrlSnapshot: prod && prod.mediaUrl ? prod.mediaUrl : "",
-                mediaTypeSnapshot: prod && prod.mediaType ? prod.mediaType : "",
-                descriptionSnapshot: prod && prod.description ? prod.description : ""
-              });
-            });
-
             const createdOrder = {
               id: orderId,
               invoiceId: invoiceId,
@@ -4519,7 +4537,7 @@
               buyerTelegram: state.currentUser.telegram || state.telegramGate.enteredHandle || "@user",
               buyerTelegramId: buyerTgId,
               buyerEmail: state.currentUser.email || "غير مسجل",
-              items: orderItemsWithMedia,
+              items: cartItems,
               totalStars: subtotal,
               discountPercent: pct,
               couponCode: codeObj ? String(codeObj.code).toUpperCase() : "",
@@ -4828,7 +4846,7 @@
       }
 
       function openInvoicesModal() {
-        const list = (state.orders || []).filter(function (o) { return !o.invoiceDeleted; });
+        const list = state.orders || [];
         const html =
           list.length === 0
             ? '<div class="empty-box"><div class="empty-desc">لا توجد فواتير أو مشتريات بعد.</div></div>'
@@ -4844,13 +4862,9 @@
                     " • " +
                     escapeHtml(o.createdAt || "") +
                     "</div>" +
-                    '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">' +
                     '<button type="button" class="btn btn-primary btn-sm" data-open-invoice="' +
                     escapeHtml(o.id || String(idx)) +
                     '">🧾 عرض الفاتورة الإلكترونية</button>' +
-                    '<button type="button" class="btn btn-danger btn-sm" data-delete-invoice="' +
-                    escapeHtml(o.id || String(idx)) +
-                    '">🗑️ حذف الفاتورة</button></div>' +
                     "</div>"
                   );
                 })
@@ -4864,20 +4878,6 @@
               return String(item.id || idx) === targetKey;
             });
             if (found) openSingleInvoiceModal(found);
-          });
-        });
-        document.querySelectorAll("[data-delete-invoice]").forEach(function (btn) {
-          btn.addEventListener("click", function () {
-            const targetKey = btn.getAttribute("data-delete-invoice");
-            const found = (state.orders || []).find(function (item, idx) {
-              return String(item.id || idx) === targetKey;
-            });
-            if (!found) return;
-            if (!window.confirm("هل تريد حذف هذه الفاتورة من سجلك؟")) return;
-            found.invoiceDeleted = true;
-            saveState();
-            showToast("تم حذف الفاتورة من سجلك مع الاحتفاظ بمشترياتك", "success");
-            openInvoicesModal();
           });
         });
       }
@@ -4914,6 +4914,7 @@
             }
             state.currentUser.stars = Number(state.currentUser.stars) - cost;
             state.starsStats.used = (Number(state.starsStats.used) || 0) + cost;
+            recordSale("عضوية VIP", cost, "vip");
             state.currentUser.tier = "VIP";
             saveState();
             closeActionModal();
@@ -4932,6 +4933,7 @@
             }
             state.currentUser.stars = Number(state.currentUser.stars) - cost;
             state.starsStats.used = (Number(state.starsStats.used) || 0) + cost;
+            recordSale("عضوية VIP+", cost, "vip");
             state.currentUser.tier = "VIP+";
             saveState();
             closeActionModal();
@@ -5000,6 +5002,7 @@
               }
               state.currentUser.stars = Number(state.currentUser.stars) - cost;
               state.starsStats.used = (Number(state.starsStats.used) || 0) + cost;
+              recordSale("مظهر: " + theme.name, cost, "theme");
               state.ownedThemeIds.push(tid);
             }
             state.activeThemeId = tid;
@@ -5045,54 +5048,12 @@
           if (ownerAuthorized() && tg && normalizeTelegramId(o.buyerTelegramId) !== tg) return;
           (o.items || []).forEach(function (it) {
             if (!it || !it.productId || seen[it.productId]) return;
+            if (!(state.products || []).some(function (p) { return p.id === it.productId; })) return;
             seen[it.productId] = true;
             out.push(it);
           });
         });
         return out;
-      }
-
-      async function downloadPurchasedMedia(item, productName) {
-        const fee = Math.max(0, Math.floor(Number(state.storeSettings && state.storeSettings.downloadStars != null
-          ? state.storeSettings.downloadStars : 10)));
-        const savedProduct = (state.products || []).find(function (p) { return p.id === item.productId; });
-        const mediaUrl = item.mediaUrlSnapshot || (savedProduct && savedProduct.mediaUrl) || "";
-        if (!mediaUrl) {
-          showToast("ملف المنتج غير متاح للتنزيل. اطلب من الأدمن إعادة رفعه.", "error");
-          return;
-        }
-        if ((Number(state.currentUser.stars) || 0) < fee) {
-          showToast("رصيدك غير كافٍ. تحتاج إلى " + fee + " ⭐ لتنزيل الملف.", "error");
-          return;
-        }
-        try {
-          const response = await fetch(mediaUrl);
-          if (!response.ok) throw new Error("تعذر جلب الملف");
-          const blob = await response.blob();
-          const mime = blob.type || "application/octet-stream";
-          const ext = mime.indexOf("video/") === 0 ? "mp4" : (mime.split("/")[1] || "jpg").split(";")[0];
-          const file = new File([blob], (productName || "Lolo-media") + "." + ext, { type: mime });
-          if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-            await navigator.share({ files: [file], title: productName || "Lolo Store" });
-            showToast("تم تجهيز الملف للمشاركة أو الحفظ في الصور", "success");
-          } else {
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = file.name;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
-            showToast("تم تنزيل الملف. على iPhone افتحه من المشاركة واختر حفظ الصورة/الفيديو.", "success");
-          }
-          state.currentUser.stars = (Number(state.currentUser.stars) || 0) - fee;
-          state.starsStats.used = (Number(state.starsStats.used) || 0) + fee;
-          saveState();
-          renderCurrentView();
-        } catch (err) {
-          showToast("تعذر تنزيل الملف أو مشاركته. جرّب فتحه ثم حفظه يدوياً.", "error");
-        }
       }
 
       function renderMyPurchasesHtml() {
@@ -5115,24 +5076,31 @@
                 ? '<span class="badge badge-vip">' + PLAN_LABELS[plan] + " • باقي " + left + " يوم</span>"
                 : '<span class="badge" style="background:rgba(239,68,68,0.2);color:#fca5a5;">انتهى الاشتراك</span>';
             let media = "";
-            const savedMediaUrl = (prod && prod.mediaUrl) || it.mediaUrlSnapshot || "";
-            const savedMediaType = (prod && prod.mediaType) || it.mediaTypeSnapshot || "";
-            if (active && savedMediaUrl) {
-              media = savedMediaType === "video"
-                ? '<video src="' + escapeHtml(savedMediaUrl) + '" controls playsinline preload="metadata" class="purchase-media"></video>'
-                : '<img src="' + escapeHtml(savedMediaUrl) + '" alt="' + escapeHtml((prod && prod.name) || it.name || "المنتج") + '" class="purchase-media" />';
-              media += '<button type="button" class="btn btn-warning btn-sm btn-block" data-download-purchase="' + escapeHtml(it.productId) + '" style="margin-top:8px;">⬇️ تنزيل إلى الصور / الكاميرا • ' +
-                Math.max(0, Math.floor(Number(state.storeSettings && state.storeSettings.downloadStars != null ? state.storeSettings.downloadStars : 10))) + ' ⭐</button>';
+            if (active && prod && prod.mediaUrl) {
+              media =
+                prod.mediaType === "video"
+                  ? '<video src="' + escapeHtml(prod.mediaUrl) + '" controls playsinline preload="metadata" class="purchase-media"></video>'
+                  : '<img src="' + escapeHtml(prod.mediaUrl) + '" alt="' + escapeHtml(prod.name) + '" class="purchase-media" />';
             } else if (!active) {
               media = '<div style="font-size:11px;color:#fca5a5;margin-top:6px;">🔒 جدّد الاشتراك من المتجر لمشاهدة المحتوى.</div>';
-            } else if ((prod && prod.description) || it.descriptionSnapshot) {
-              media = '<div style="font-size:12px;color:var(--text-muted);margin-top:6px;">' + escapeHtml((prod && prod.description) || it.descriptionSnapshot) + "</div>";
+            } else if (prod && prod.description) {
+              media = '<div style="font-size:12px;color:var(--text-muted);margin-top:6px;">' + escapeHtml(prod.description) + "</div>";
+            }
+            let dlBtn = "";
+            if (active && prod && prod.mediaUrl) {
+              const fee = getDownloadFee(prod);
+              if (fee >= 0) {
+                const paid = hasPaidDownload(prod.id);
+                dlBtn =
+                  '<button type="button" class="btn btn-secondary btn-sm btn-block" style="margin-top:6px;" data-dl-prod="' + escapeHtml(prod.id) + '">⬇️ تحميل إلى ألبوم الكاميرا' +
+                  (paid ? " (مدفوع ✓)" : fee > 0 ? " (" + fee + " ⭐)" : " (مجاني)") + "</button>";
+              }
             }
             return (
               '<div class="list-record" style="margin-bottom:8px;">' +
               '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
               "<strong>" + escapeHtml((prod && prod.name) || it.name || "منتج") + "</strong>" + badge + "</div>" +
-              media +
+              media + dlBtn +
               "</div>"
             );
           })
@@ -5147,13 +5115,7 @@
         );
         const b2 = document.getElementById("purchOpenInvoices");
         if (b2) b2.addEventListener("click", openInvoicesModal);
-        document.querySelectorAll("[data-download-purchase]").forEach(function (btn) {
-          btn.addEventListener("click", function () {
-            const pid = btn.getAttribute("data-download-purchase");
-            const item = getMyPurchasedItems().find(function (x) { return x.productId === pid; });
-            if (item) downloadPurchasedMedia(item, item.name || "Lolo-media");
-          });
-        });
+        bindPurchaseDownloadButtons();
       }
 
       function renderProfileView() {
@@ -5262,6 +5224,191 @@
       /* ===================================================================
          OWNER-ONLY ADMIN DASHBOARD (VISIBLE ONLY FOR OWNER EMAIL)
          =================================================================== */
+
+      function recordSale(label, amount, kind) {
+        amount = Math.floor(Number(amount) || 0);
+        if (amount <= 0 || ownerAuthorized()) return null;
+        const now = Date.now();
+        const tg = normalizeTelegramId(
+          (state.currentUser && state.currentUser.telegramId) ||
+            (state.telegramGate && state.telegramGate.enteredTelegramId) || ""
+        );
+        const order = {
+          id: "ORD-" + now + "-" + Math.floor(Math.random() * 1000),
+          invoiceId: "LOLO-" + String(now).slice(-8),
+          transactionId: "TXN-" + Math.floor(10000000 + Math.random() * 89999999),
+          buyerName: state.currentUser.name || "عميل المتجر",
+          buyerTelegram: state.currentUser.telegram || (state.telegramGate && state.telegramGate.enteredHandle) || "@user",
+          buyerTelegramId: tg || "غير محدد",
+          buyerEmail: state.currentUser.email || "غير مسجل",
+          items: [{ name: label, qty: 1, priceStars: amount, plan: "ONCE", expiresTs: 0, kind: kind || "service" }],
+          totalStars: amount,
+          discountPercent: 0,
+          couponCode: "",
+          discountStars: 0,
+          finalStars: amount,
+          status: "مدفوعة",
+          paymentStatus: "ناجح",
+          createdAt: new Date().toLocaleString("ar-EG"),
+          createdTs: now
+        };
+        state.orders = state.orders || [];
+        state.orders.unshift(order);
+        return order;
+      }
+
+      function getDownloadFee(prod) {
+        if (ownerAuthorized()) return 0;
+        const st = state.storeSettings || {};
+        if (st.downloadEnabled === false || (prod && prod.noDownload)) return -1;
+        const hasOwn = prod && prod.downloadFee !== undefined && prod.downloadFee !== null && prod.downloadFee !== "";
+        const gl = Number(st.downloadFee);
+        const base = hasOwn ? Math.max(0, Math.floor(Number(prod.downloadFee) || 0)) : isNaN(gl) ? 10 : Math.max(0, Math.floor(gl));
+        const mode = state.dlMode || "default";
+        if (mode === "free") return 0;
+        if (mode === "paid") return base;
+        return st.downloadFeeFor === "selected" ? 0 : base;
+      }
+
+      function hasPaidDownload(pid) {
+        return (state.orders || []).some(function (o) {
+          return o && o.status !== "ملغاة" && (o.items || []).some(function (it) { return it && it.downloadOf === pid; });
+        });
+      }
+
+      function mediaExt(mime, dataUrl) {
+        const m = String(mime || (dataUrl.match(/^data:([^;,]+)/) || [])[1] || "").toLowerCase();
+        if (m.indexOf("jpeg") !== -1 || m.indexOf("jpg") !== -1) return "jpg";
+        if (m.indexOf("png") !== -1) return "png";
+        if (m.indexOf("webp") !== -1) return "webp";
+        if (m.indexOf("gif") !== -1) return "gif";
+        if (m.indexOf("quicktime") !== -1) return "mov";
+        if (m.indexOf("webm") !== -1) return "webm";
+        if (m.indexOf("mp4") !== -1) return "mp4";
+        return m.indexOf("video") !== -1 ? "mp4" : "jpg";
+      }
+
+      async function saveMediaToDevice(dataUrl, baseName) {
+        const blob = await (await fetch(dataUrl)).blob();
+        const name = baseName + "." + mediaExt(blob.type, dataUrl);
+        let file = null;
+        try { file = new File([blob], name, { type: blob.type || "application/octet-stream" }); } catch (_) {}
+        if (file && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+          try {
+            await navigator.share({ files: [file], title: name });
+            return true;
+          } catch (e) {
+            if (e && e.name === "AbortError") return false;
+          }
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { try { URL.revokeObjectURL(url); } catch (_) {} }, 120000);
+        return true;
+      }
+
+      async function downloadPurchased(pid) {
+        const prod = (state.products || []).find(function (p) { return p.id === pid; });
+        if (!prod || !prod.mediaUrl) { showToast("لا يوجد ملف للتحميل", "error"); return; }
+        if (!getProductAccess(pid).has) { showToast("يجب شراء المنتج أولاً", "error"); return; }
+        const fee = getDownloadFee(prod);
+        if (fee < 0) { showToast("التحميل غير متاح لهذا المنتج", "error"); return; }
+        const cost = hasPaidDownload(pid) ? 0 : fee;
+        if (cost > 0) {
+          if ((Number(state.currentUser.stars) || 0) < cost) { showToast("رصيدك لا يكفي لرسوم التحميل (" + cost + " ⭐)", "error"); return; }
+          if (!window.confirm("سيتم خصم " + cost + " نجمة مقابل تحميل «" + prod.name + "» إلى جهازك. متابعة؟")) return;
+        }
+        showToast("جاري تجهيز الملف...", "success");
+        let ok = false;
+        try {
+          ok = await saveMediaToDevice(prod.mediaUrl, "Lolo-" + String(pid).replace(/[^A-Za-z0-9_-]/g, ""));
+        } catch (err) {
+          console.error(err);
+          showToast("تعذر تجهيز الملف للتحميل", "error");
+          return;
+        }
+        if (!ok) return;
+        if (cost > 0) {
+          state.currentUser.stars = Math.max(0, Number(state.currentUser.stars) - cost);
+          state.starsStats.used = (Number(state.starsStats.used) || 0) + cost;
+          const o = recordSale("تحميل: " + prod.name, cost, "download");
+          if (o) o.items[0].downloadOf = pid;
+          saveState();
+          showToast("تم التحميل ✅ وخصم " + cost + " ⭐", "success");
+        } else {
+          showToast("تم التحميل ✅", "success");
+        }
+        renderCurrentView();
+      }
+
+      function bindPurchaseDownloadButtons() {
+        document.querySelectorAll("[data-dl-prod]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            downloadPurchased(btn.getAttribute("data-dl-prod"));
+          });
+        });
+      }
+
+      function cleanupDeletedProducts() {
+        const ids = {};
+        (state.products || []).forEach(function (p) { ids[p.id] = true; });
+        let removed = 0;
+        const before = (state.cart || []).length;
+        state.cart = (state.cart || []).filter(function (c) { return ids[c.productId]; });
+        removed += before - state.cart.length;
+        const favs = (state.currentUser && state.currentUser.favorites) || [];
+        const favsAfter = favs.filter(function (id) { return ids[id]; });
+        removed += favs.length - favsAfter.length;
+        if (state.currentUser) state.currentUser.favorites = favsAfter;
+        (state.categories || []).forEach(function (c) {
+          const pi = c.productIds || [];
+          const after = pi.filter(function (id) { return ids[id]; });
+          removed += pi.length - after.length;
+          c.productIds = after;
+        });
+        return removed;
+      }
+
+      function adminDeleteOrders(filterFn) {
+        const keep = [];
+        let removedCount = 0;
+        let archived = 0;
+        (state.orders || []).forEach(function (o) {
+          if (filterFn(o)) {
+            removedCount++;
+            if (o.status === "مدفوعة") archived += Number(o.finalStars) || 0;
+          } else {
+            keep.push(o);
+          }
+        });
+        state.orders = keep;
+        state.manualOverrides.earningsArchived = (Number(state.manualOverrides.earningsArchived) || 0) + archived;
+        return removedCount;
+      }
+
+      function renderDownloadSettingsHtml() {
+        const st = state.storeSettings || {};
+        return (
+          '<div class="list-record" style="border-color:rgba(96,165,250,0.45);">' +
+          '<strong style="font-size:13px;color:var(--admin-orange-bright);">⬇️ تحميل المشتريات إلى ألبوم الكاميرا</strong>' +
+          '<label class="checkbox-row" style="margin:6px 0;"><input type="checkbox" id="admDlEnabled"' + (st.downloadEnabled === false ? "" : " checked") + " /> تفعيل خيار التحميل بعد الشراء</label>" +
+          '<div class="form-row-2">' +
+          '<div><label class="field-label">رسوم التحميل (⭐) — 0 = مجاني</label><input type="number" min="0" id="admDlFee" class="input-field" value="' + (isNaN(Number(st.downloadFee)) ? 10 : Number(st.downloadFee)) + '" /></div>' +
+          '<div><label class="field-label">من يدفع الرسوم؟</label><select id="admDlFor" class="select-field">' +
+          '<option value="all"' + (st.downloadFeeFor === "selected" ? "" : " selected") + ">كل المستخدمين</option>" +
+          '<option value="selected"' + (st.downloadFeeFor === "selected" ? " selected" : "") + ">المستخدمون الذين أحددهم فقط</option></select></div>" +
+          "</div>" +
+          '<div style="font-size:10px;color:var(--text-muted);margin:4px 0;">تقدر تحدد لكل مستخدم من تبويب المستخدمين: افتراضي / مجاني / مدفوع، وتحدد سعراً خاصاً لكل منتج من قائمة المنتجات. تُدفع الرسوم مرة واحدة لكل منتج.</div>' +
+          '<button type="button" class="btn btn-warning btn-sm" id="admSaveDlBtn">💾 حفظ إعدادات التحميل</button>' +
+          "</div>"
+        );
+      }
+
       function planOptionsHtml(sel) {
         return ["ONCE", "WEEKLY", "MONTHLY", "YEARLY"]
           .map(function (k) {
@@ -5287,6 +5434,11 @@
           '<div><label class="field-label">نوع البيع</label><select class="select-field" id="admPP_' + id + '">' + planOptionsHtml(plan) + "</select></div>" +
           '<div><label class="field-label">السعر (⭐)</label><input type="number" min="0" class="input-field" id="admPS_' + id + '" value="' + Number(p.priceStars || 0) + '" /></div>' +
           "</div>" +
+          '<div class="form-row-2" style="margin-top:6px;">' +
+          '<div><label class="field-label">⬇️ رسوم تحميل خاصة (فارغ = الافتراضي)</label><input type="number" min="0" class="input-field" id="admPD_' + id + '" value="' +
+          (p.downloadFee === undefined || p.downloadFee === null ? "" : Number(p.downloadFee)) + '" placeholder="افتراضي" /></div>' +
+          '<div><label class="field-label">&nbsp;</label><label class="checkbox-row"><input type="checkbox" id="admPN_' + id + '"' + (p.noDownload ? " checked" : "") + " /> 🚫 منع التحميل</label></div>" +
+          "</div>" +
           '<button type="button" class="btn btn-warning btn-sm" data-adm-save-prod="' + id + '" style="margin-top:6px;">💾 حفظ التعديلات</button>'
         );
       }
@@ -5295,13 +5447,10 @@
         const w = getAdminWallet();
         return (
           '<div class="list-record" style="border-color:rgba(251,191,36,0.5);">' +
-          '<strong style="font-size:13px;color:var(--star-gold);">💰 رصيد الأدمن (أرباح بيع المنتجات)</strong>' +
+          '<strong style="font-size:13px;color:var(--star-gold);">💰 رصيد حساب الأدمن (يتحدّث تلقائياً)</strong>' +
           '<div style="font-size:28px;font-weight:900;color:var(--star-gold);margin:4px 0;" id="admWalletVal">' + w.wallet + " ⭐</div>" +
-          '<div style="font-size:11px;color:#a7f3d0;">إجمالي الأرباح: ' + w.earned + " ⭐ • المسحوب: " + w.withdrawn + " ⭐ • من " + w.count + " طلب مدفوع</div>" +
-          '<div style="display:flex;gap:6px;margin-top:8px;">' +
-          '<input type="number" min="0" id="admWithdrawAmt" class="input-field" placeholder="مبلغ السحب ⭐" style="flex:1;" />' +
-          '<button type="button" class="btn btn-warning btn-sm" id="admWithdrawBtn">تسجيل سحب</button></div>' +
-          '<div style="font-size:10px;color:var(--text-muted);margin-top:4px;">كل ما يدفعه الزبون عند شراء منتج يُضاف هنا تلقائياً. «تسجيل سحب» ينقص الرصيد بعد ما تستلم النجوم فعلياً. الطلب الملغي لا يُحسب.</div>' +
+          '<div style="font-size:11px;color:#a7f3d0;">من ' + w.count + " عملية بيع مدفوعة (منتجات • VIP • مظاهر • اشتراكات • تحميل)</div>" +
+          '<div style="font-size:10px;color:var(--text-muted);margin-top:4px;">كل نجمة يدفعها أي مستخدم تُضاف مباشرة لرصيدك هنا بدون أي سحب أو تسجيل. الطلب الملغي لا يُحسب.</div>' +
           "</div>"
         );
       }
@@ -5440,9 +5589,10 @@
         }
 
         const sec = state.adminSection || "overview";
-        const realSales = (state.orders || []).reduce(function (s, o) {
-          return s + (Number(o.finalStars) || 0);
-        }, 0);
+        const realSales =
+          (state.orders || []).reduce(function (s, o) {
+            return s + (Number(o.finalStars) || 0);
+          }, 0) + (Number(state.manualOverrides.earningsArchived) || 0);
         const displayedSales = state.manualOverrides.useManualSales
           ? Number(state.manualOverrides.manualSalesStars) || 0
           : realSales;
@@ -5692,6 +5842,8 @@
                   .join("");
 
           bodyHtml =
+            renderDownloadSettingsHtml() +
+            '<button type="button" class="btn btn-secondary btn-sm btn-block" id="admCleanupProdsBtn" style="margin:8px 0;">🧹 تنظيف المنتجات المحذوفة من السلة والمفضلة والأقسام</button>' +
             '<strong style="font-size:14px;color:var(--admin-orange-bright);">إضافة منتج جديد (صورة أو فيديو من الهاتف)</strong>' +
             '<div><label class="field-label">اسم المنتج *</label><input type="text" id="admProdName" class="input-field" placeholder="اسم المنتج" /></div>' +
             '<div class="form-row-2">' +
@@ -5717,9 +5869,7 @@
             (state.products || []).length +
             ')</strong><div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">' +
             prodList +
-            "</div></div>" +
-            '<button type="button" class="btn btn-danger btn-sm btn-block" id="admPurgeDeletedProductsBtn">🗑️ حذف سجلات مشتريات المنتجات المحذوفة من المتجر</button>' +
-            '<div style="font-size:10px;color:var(--text-muted);">هذا الإجراء يحذف عناصر المنتجات غير الموجودة حالياً في المتجر من سجلات المشتريات والفواتير نهائياً.</div>';
+            "</div></div>";
         } else if (sec === "categories") {
           const prodChecks =
             (state.products || []).length === 0
@@ -5940,6 +6090,14 @@
                       escapeHtml(u.id) +
                       '" data-delta="-10">-10 ⭐</button>' +
                       "</div>" +
+                      '<div style="display:flex;gap:6px;align-items:center;margin-top:6px;"><span style="font-size:11px;">⬇️ رسوم التحميل:</span>' +
+                      '<select class="select-field" style="width:auto;padding:4px 8px;font-size:11px;" data-adm-dlmode="' + escapeHtml(u.id) + '">' +
+                      [["default", "افتراضي"], ["free", "مجاني"], ["paid", "يدفع رسوم"]]
+                        .map(function (m) {
+                          return '<option value="' + m[0] + '"' + ((u.dlMode || "default") === m[0] ? " selected" : "") + ">" + m[1] + "</option>";
+                        })
+                        .join("") +
+                      "</select></div>" +
                       "</div>"
                     );
                   })
@@ -5995,7 +6153,9 @@
                       '<button type="button" class="btn btn-secondary btn-sm" data-adm-view-inv="' +
                       escapeHtml(o.id) +
                       '">🧾 الفاتورة</button>' +
+                      '<button type="button" class="btn btn-danger btn-sm" data-adm-del-order="' + escapeHtml(o.id) + '">🗑️ حذف</button>' +
                       "</div>" +
+                      '<div style="font-size:10px;color:var(--text-muted);margin-top:2px;">' + escapeHtml(o.createdAt || "") + "</div>" +
                       "</div>"
                     );
                   })
@@ -6004,6 +6164,14 @@
           bodyHtml =
             renderAdminTopupsHtml() +
             '<strong style="font-size:14px;color:var(--admin-orange-bright);">إدارة الطلبات والفواتير</strong>' +
+            '<div class="list-record">' +
+            '<strong style="font-size:12px;">🗑️ حذف الفواتير القديمة</strong>' +
+            '<div style="display:flex;gap:6px;align-items:center;margin:6px 0;"><span style="font-size:11px;">الأقدم من</span>' +
+            '<input type="number" min="0" id="admOldDays" class="input-field" value="30" style="width:80px;padding:6px 10px;" /><span style="font-size:11px;">يوم</span>' +
+            '<button type="button" class="btn btn-danger btn-sm" id="admDelOldOrdersBtn">حذف القديمة</button></div>' +
+            '<button type="button" class="btn btn-secondary btn-sm btn-block" id="admDelCancelledBtn">حذف الفواتير الملغاة</button>' +
+            '<div style="font-size:10px;color:var(--text-muted);margin-top:4px;">حذف فاتورة مدفوعة لا ينقص رصيد أرباحك (تُحفظ قيمتها في رصيدك).</div>' +
+            "</div>" +
             '<div style="display:flex;flex-direction:column;gap:8px;">' +
             ordersHtml +
             "</div>";
@@ -6040,13 +6208,6 @@
             escapeHtml(state.announcement.text) +
             "</textarea>" +
             "</div>" +
-            '<div class="list-record" style="margin:8px 0;">' +
-            '<strong style="font-size:13px;color:var(--admin-orange-bright);">💾 رسوم تنزيل الوسائط بعد الشراء</strong>' +
-            '<label class="field-label">سعر تنزيل الصورة أو الفيديو (نجوم ⭐)</label>' +
-            '<input type="number" min="0" id="admDownloadStars" class="input-field" value="' +
-            Math.max(0, Math.floor(Number(state.storeSettings.downloadStars != null ? state.storeSettings.downloadStars : 10))) +
-            '" />' +
-            '<div style="font-size:10px;color:var(--text-muted);">السعر الافتراضي 10 نجوم، ويمكنك تغييره أو جعله مجانياً بوضع 0.</div></div>' +
             '<div class="form-row-2">' +
             '<button type="button" class="btn btn-success" id="admSaveSettingsBtn">💾 حفظ الإعدادات</button>' +
             '<button type="button" class="btn btn-secondary" id="admResetColorsBtn">↺ استعادة الألوان الافتراضية</button>' +
@@ -6120,6 +6281,76 @@
             renderCurrentView();
           });
         }
+
+        // ---- download settings / cleanup / delete invoices / per-user mode
+        const saveDl = document.getElementById("admSaveDlBtn");
+        if (saveDl) {
+          saveDl.addEventListener("click", function () {
+            if (!requireOwner()) return;
+            state.storeSettings.downloadEnabled = Boolean(document.getElementById("admDlEnabled")?.checked);
+            state.storeSettings.downloadFee = num("admDlFee");
+            state.storeSettings.downloadFeeFor = document.getElementById("admDlFor")?.value === "selected" ? "selected" : "all";
+            saveState();
+            showToast("تم حفظ إعدادات التحميل", "success");
+            renderCurrentView();
+          });
+        }
+        const cleanBtn = document.getElementById("admCleanupProdsBtn");
+        if (cleanBtn) {
+          cleanBtn.addEventListener("click", function () {
+            if (!requireOwner()) return;
+            const n = cleanupDeletedProducts();
+            saveState();
+            showToast(n > 0 ? "تم تنظيف " + n + " عنصر مرتبط بمنتجات محذوفة" : "لا توجد بقايا لمنتجات محذوفة ✅", "success");
+            renderCurrentView();
+          });
+        }
+        all("[data-adm-del-order]", function (btn) {
+          btn.addEventListener("click", function () {
+            if (!requireOwner()) return;
+            if (!window.confirm("حذف هذه الفاتورة نهائياً؟")) return;
+            const oid = btn.getAttribute("data-adm-del-order");
+            adminDeleteOrders(function (o) { return o.id === oid; });
+            saveState();
+            showToast("تم حذف الفاتورة", "success");
+            renderCurrentView();
+          });
+        });
+        const delOld = document.getElementById("admDelOldOrdersBtn");
+        if (delOld) {
+          delOld.addEventListener("click", function () {
+            if (!requireOwner()) return;
+            const days = num("admOldDays");
+            const cutoff = Date.now() - days * 86400000;
+            if (!window.confirm("حذف كل الفواتير الأقدم من " + days + " يوم؟")) return;
+            const n = adminDeleteOrders(function (o) { return !(Number(o.createdTs) > cutoff); });
+            saveState();
+            showToast("تم حذف " + n + " فاتورة قديمة", "success");
+            renderCurrentView();
+          });
+        }
+        const delCan = document.getElementById("admDelCancelledBtn");
+        if (delCan) {
+          delCan.addEventListener("click", function () {
+            if (!requireOwner()) return;
+            if (!window.confirm("حذف كل الفواتير الملغاة؟")) return;
+            const n = adminDeleteOrders(function (o) { return o.status === "ملغاة"; });
+            saveState();
+            showToast("تم حذف " + n + " فاتورة ملغاة", "success");
+            renderCurrentView();
+          });
+        }
+        all("[data-adm-dlmode]", function (sel) {
+          sel.addEventListener("change", function () {
+            if (!requireOwner()) return;
+            const uid = sel.getAttribute("data-adm-dlmode");
+            const mode = sel.value;
+            const u = (state.users || []).find(function (x) { return String(x.id) === String(uid); });
+            if (u) u.dlMode = mode;
+            cloudSetUserDlMode(normalizeTelegramId((u && u.telegramId) || uid), mode);
+            showToast("تم حفظ خيار التحميل لهذا المستخدم", "success");
+          });
+        });
 
         // ---- coupons
         const genBtn = document.getElementById("admGenCouponBtn");
@@ -6251,6 +6482,11 @@
             prod.priceStars = num("admPS_" + pid);
             const planSel = document.getElementById("admPP_" + pid);
             prod.plan = planSel && PLAN_DAYS[planSel.value] ? planSel.value : "ONCE";
+            const dlRaw = String(document.getElementById("admPD_" + pid)?.value || "").trim();
+            if (dlRaw === "") delete prod.downloadFee;
+            else prod.downloadFee = Math.max(0, Math.floor(Number(dlRaw) || 0));
+            if (document.getElementById("admPN_" + pid)?.checked) prod.noDownload = true;
+            else delete prod.noDownload;
             saveState();
             showToast("تم حفظ تعديلات المنتج", "success");
             renderCurrentView();
@@ -6269,25 +6505,6 @@
             renderCurrentView();
           });
         });
-
-        const purgeDeletedProductsBtn = document.getElementById("admPurgeDeletedProductsBtn");
-        if (purgeDeletedProductsBtn) {
-          purgeDeletedProductsBtn.addEventListener("click", function () {
-            if (!requireOwner()) return;
-            const activeIds = new Set((state.products || []).map(function (p) { return p.id; }));
-            const orphanCount = (state.orders || []).reduce(function (sum, order) {
-              return sum + (order.items || []).filter(function (it) { return it.productId && !activeIds.has(it.productId); }).length;
-            }, 0);
-            if (!orphanCount) { showToast("لا توجد مشتريات لمنتجات محذوفة", "success"); return; }
-            if (!window.confirm("سيتم حذف " + orphanCount + " عنصر مشتريات لمنتجات محذوفة من جميع الفواتير نهائياً. متابعة؟")) return;
-            (state.orders || []).forEach(function (order) {
-              order.items = (order.items || []).filter(function (it) { return !it.productId || activeIds.has(it.productId); });
-            });
-            saveState();
-            showToast("تم تنظيف سجلات المنتجات المحذوفة", "success");
-            renderCurrentView();
-          });
-        }
 
         // ---- colours: live preview, random palette, custom themes
         const readPickers = function () {
@@ -6538,6 +6755,7 @@
             state.cart = (state.cart || []).filter(function (c) {
               return c.productId !== pid;
             });
+            cleanupDeletedProducts();
             saveState();
             applyThemeColors();
             showToast("تم حذف المنتج", "success");
@@ -6840,7 +7058,6 @@
             state.storeSettings.name = document.getElementById("admSiteName")?.value.trim() || "متجر Lolo 🎀🍑";
             state.storeSettings.subtitle = document.getElementById("admSiteSub")?.value.trim() || "متجرك داخل تيليجرام";
             state.storeSettings.heroTitle = document.getElementById("admHeroTitle")?.value.trim() || "شاهد و تدلع حياتي 💋";
-            state.storeSettings.downloadStars = Math.max(0, Math.floor(Number(document.getElementById("admDownloadStars")?.value) || 0));
             if (state.ui.tempSiteLogo) {
               state.storeSettings.logoUrl = state.ui.tempSiteLogo;
             }
@@ -6911,6 +7128,7 @@
 
         const ordersBtn = document.getElementById("profOrdersBtn");
         if (ordersBtn) ordersBtn.addEventListener("click", openPurchasesModal);
+        bindPurchaseDownloadButtons();
 
         const invoicesBtn = document.getElementById("profInvoicesBtn");
         if (invoicesBtn) invoicesBtn.addEventListener("click", openInvoicesModal);
@@ -7137,6 +7355,186 @@
         initApp();
       }
     })();
+  </script>
+  <script>
+(function(){
+  var LANG="ar"; try{LANG=localStorage.getItem("lolo_lang")||"ar";}catch(e){}
+  var btn=document.getElementById("headerLangBtn");
+  if(btn){
+    btn.textContent=LANG==="en"?"ع":"EN";
+    btn.addEventListener("click",function(){
+      try{localStorage.setItem("lolo_lang",LANG==="en"?"ar":"en");}catch(e){}
+      location.reload();
+    });
+  }
+  if(LANG!=="en")return;
+  var D={
+"+ أضف للسلة":"+ Add to cart","+ إضافة المنتج":"+ Add product","+ إضافة المهمة الجديدة":"+ Add new task","+ إضافة كمظهر جديد":"+ Add as new theme","+ إنشاء القسم":"+ Create category","+ إنشاء الكوبون":"+ Create coupon","+ إنشاء كوبون جديد":"+ Create new coupon",
+"+{n} نجوم ⭐":"+{n} stars ⭐","{n} نجمه 🌟":"{n} stars 🌟","{n} ⭐ / {n} يوم":"{n} ⭐ / {n} days","{n} ⭐ / سنوي":"{n} ⭐ / yearly",
+"آخر طلبات شحن الرصيد":"Latest top-up requests","آخر طلباتك":"Your latest orders",
+"أدخل أيدي حسابك الرقمي في تيليجرام":"Enter your numeric Telegram ID","أدخل أيدي حسابك الرقمي في تيليجرام أولاً":"Enter your numeric Telegram ID first","أدخل بريداً إلكترونياً صحيحاً أولاً":"Enter a valid email first","أدخل كود الخصم":"Enter discount code",
+"أضف منتجات من المتجر للدفع داخل التطبيق بالنجوم ⭐ فقط.":"Add products from the store to pay inside the app with stars ⭐ only.",
+"أعضاء VIP":"VIP members","أعضاء VIP+":"VIP+ members","أقسام المتجر":"Store categories",
+"أيقونة بطاقة الأعضاء":"Members card icon","أيقونة بطاقة الدفع":"Payment card icon","أيقونة بطاقة النجوم":"Stars card icon",
+"إتمام واستلام النجوم":"Complete and receive stars","إجمالي الطلبات":"Total orders","إجمالي المبيعات المعروض":"Displayed total sales","إجمالي المبيعات اليدوي (⭐)":"Manual total sales (⭐)",
+"إخفاء":"Hide","إدارة الطلبات والفواتير":"Manage orders & invoices","إضافة منتج جديد (صورة أو فيديو من الهاتف)":"Add new product (image or video from phone)","إضافة مهمة جديدة من الأدمن":"Add new task from admin","إعدادات الإعلان الإلزامي":"Mandatory notice settings","إغلاق":"Close",
+"إنشاء قسم جديد + صورة + اشتراك شهري أو سنوي":"Create new category + image + monthly or yearly subscription","إيقاف":"Stop",
+"ابحث باسم المنتج...":"Search by product name...","ابحث بالاسم أو يوزر تيليجرام أو Telegram ID أو الإيميل...":"Search by name, Telegram username, Telegram ID or email...","ابحث بين المنتجات أو تصفّح الأقسام — الدفع بالنجوم ⭐":"Search products or browse categories — pay with stars ⭐","ابحث عن مظهر...":"Search for a theme...","ابحث عن منتج...":"Search for a product...",
+"اختر الباقة وأرسل طلب الشحن أولاً. بعدها يظهر لك زر الدفع داخل البوت، وتُضاف النجوم لرصيدك تلقائياً بعد الدفع.":"Choose a package and send the top-up request first. Then the pay button appears inside the bot, and stars are added to your balance automatically after payment.",
+"اختر القسم الذي يناسبك":"Choose the category that suits you","استخدمت هذا الكوبون من قبل (مرة واحدة لكل مستخدم)":"You already used this coupon (once per user)",
+"استعادة حقيبة Lolo الافتراضية":"Restore default Lolo bag","استكشاف قسم المظاهر والعضويات":"Explore themes & memberships","استلام ({n} ⭐)":"Claim ({n} ⭐)","استلام مكافأة اليوم ({n} ⭐)":"Claim today's reward ({n} ⭐)","استلم مكافأتك اليومية من الأيام العشرة ⭐":"Claim your daily reward from the ten days ⭐","استلمت مكافأة اليوم، ارجع بكرة ⭐":"You claimed today's reward, come back tomorrow ⭐",
+"اسم القسم *":"Category name *","اسم المظهر":"Theme name","اسم المنتج":"Product name","اسم المنتج *":"Product name *","اسم الموقع":"Site name","اسمك أو يوزر حسابك داخل تيليجرام *":"Your name or Telegram username *","اسمك داخل تيليجرام *":"Your Telegram name *",
+"اشتراك VIP الآن":"Subscribe to VIP now","اشتراك VIP+ الآن":"Subscribe to VIP+ now","اشتراك أسبوعي":"Weekly subscription","اشتراك سنوي":"Yearly subscription","اشتراك شهري":"Monthly subscription","اشتراكات الأقسام":"Category subscriptions",
+"اشترِ أي منتج من المتجر واحصل على {n} نجوم ⭐":"Buy any product from the store and get {n} stars ⭐",
+"اضبط الألوان بالأعلى (أو اضغط «مظهر عشوائي») ثم سمِّ المظهر وحدد سعره بالنجوم وأضفه.":"Set the colors above (or press “Random theme”), then name the theme, set its price in stars and add it.",
+"افتح البوت واختر نفس الباقة ({n} نجمة) وادفع. بعد نجاح الدفع تُضاف النجوم لرصيدك داخل التطبيق تلقائياً خلال ثوانٍ.":"Open the bot, choose the same package ({n} stars) and pay. After successful payment the stars are added to your in-app balance automatically within seconds.",
+"افتراضي":"Default","اكتب اسم المظهر":"Enter theme name","اكتب اسمك أو @username في تيليجرام":"Type your name or Telegram @username","اكتب اسمك أو يوزرك في تيليجرام":"Type your name or Telegram username","اكتب الاسم أو يوزر تيليجرام أولاً":"Enter the name or Telegram username first","اكتب الرقم":"Enter the number","اكتب رقماً صحيحاً أولاً":"Enter a valid number first","اكتب قيمة خصم صحيحة":"Enter a valid discount value","اكتب كود من {n} أحرف على الأقل":"Enter a code of at least {n} characters","اكتب مبلغ السحب":"Enter withdrawal amount","اكتب وصفاً مختصراً للمهمة":"Write a short task description",
+"الأحدث":"Newest","الأزرار (بداية)":"Buttons (start)","الأزرار (نهاية)":"Buttons (end)","الأعلى نجوماً ⭐":"Most stars ⭐","الأقدم من":"Older than","الأقسام ({n})":"Categories ({n})","الأقل نجوماً ⭐":"Fewest stars ⭐",
+"الإجمالي النهائي:":"Final total:","الإجمالي للدفع (بالنجوم فقط):":"Total to pay (stars only):","الاشتراك يُضاف مرة واحدة في كل طلب":"A subscription is added once per order","البطاقات البارزة":"Highlighted cards","التحميل غير متاح لهذا المنتج":"Download is not available for this product","التنقل الرئيسي":"Main navigation","الجميع":"Everyone","الحالة:":"Status:","الحالي ✓":"Current ✓","الخصم ({n}%):":"Discount ({n}%):","الخصم:":"Discount:","الخطوة {n} من {n}:":"Step {n} of {n}:","الدفع (شهري / سنوي)":"Payment (monthly / yearly)",
+"الدفع داخل المتجر يتم حصرياً بالنجوم ⭐. يرجى كتابة اسمك أو يوزرك مع Telegram ID والموافقة على الإعلان للدخول إلى الموقع.":"Payment in the store is exclusively with stars ⭐. Please enter your name or username with your Telegram ID and accept the notice to enter the site.",
+"الرئيسية":"Home","السعر":"Price","السعر (⭐)":"Price (⭐)","السعر (⭐) — {n} = مجاني":"Price (⭐) — {n} = free","السعر بالنجوم (⭐) *":"Price in stars (⭐) *","السلة":"Cart","السلة فارغة حالياً":"Your cart is empty",
+"الشحن عبر البوت يُضاف تلقائياً؛ التأكيد اليدوي هنا للحالات الاستثنائية فقط.":"Top-ups via the bot are added automatically; manual confirmation here is for exceptional cases only.","الشريط العلوي والسفلي":"Top and bottom bar","الطباعة غير مدعومة هنا — استخدم زر حفظ PDF":"Printing is not supported here — use the Save PDF button","العنوان الرئيسي":"Main title","العنوان الرئيسي داخل الواجهة":"Main title inside the interface","العنوان الفرعي":"Subtitle",
+"الفيديو أكبر من {n}KB وغير مدعوم مع المزامنة السحابية — استخدم صورة":"The video is larger than {n}KB and not supported with cloud sync — use an image","القسم":"Category","الكمية":"Quantity","الكمية المطلوبة تتجاوز المخزون":"Requested quantity exceeds stock","الكود *":"Code *","اللون الأساسي":"Primary color","اللون الثانوي":"Secondary color","المبلغ:":"Amount:","المتجر":"Store","المجموع الفرعي:":"Subtotal:","المخزون":"Stock","المخزون: {n}":"Stock: {n}",
+"المستخدمون الذين أحددهم فقط":"Only users I select","المستخدمون المسجلون وأصحاب الحسابات والتحكم بالنجوم":"Registered users, account owners and stars control","المظاهر ({n})":"Themes ({n})","المظهر الافتراضي للمتجر":"Store default theme","المفضلة":"Favorites","المنتج":"Product","المنتجات ({n})":"Products ({n})","المهام":"Tasks","المهام المخصصة الحالية ({n})":"Current custom tasks ({n})","المهمة اليومية":"Daily task","النجوم المستخدمة":"Used stars","النجوم الموزعة":"Distributed stars","النسبة لا تتجاوز {n}%":"Percentage must not exceed {n}%","النص الخافت":"Muted text","الوصف أسفل العنوان الرئيسي":"Description under the main title","اليوم":"Today","اليوم {n} ({n} ⭐)":"Day {n} ({n} ⭐)",
+"انسخ رابط الإحالة الخاص بك؛ عندما يدخل {n} أشخاص عبر الرابط المنسوخ ستحصل على {n} نجوم ⭐":"Copy your referral link; when {n} people join through it you will get {n} stars ⭐",
+"باقة":"Package","بالنجوم":"In stars","بانتظار الدفع":"Awaiting payment","بحث":"Search","بحث سريع":"Quick search","بدون قسم محدد":"No specific category","بطاقات الإحصائيات الثلاث أسفل الواجهة":"The three stat cards under the interface",
+"تأكيد الفاتورة":"Confirm invoice","تثبيت رقم الأعضاء اليدوي":"Pin manual members number","تثبيت رقم رصيد النجوم":"Pin stars balance number","تحديد المنتجات الخاصة بهذا القسم":"Select this category's products","تحذير":"Warning",
+"تحكم كامل في الواجهة، المنتجات والوسائط، الأقسام والاشتراكات، المهام والنجوم، المستخدمين، والألوان.":"Full control of the interface, products and media, categories and subscriptions, tasks and stars, users, and colors.",
+"تحكم يدوي في عدد الأعضاء والمبيعات والنجوم المعروضة":"Manual control of displayed members, sales and stars","تحميل: PRODNAME":"Download: PRODNAME","تخصيص اسم الموقع، الصورة، والألوان بالكامل (يتحدث للجميع)":"Fully customize the site name, image and colors (updates for everyone)",
+"تسجيل الخروج":"Log out","تسجيل الدخول بجوجل غير مفعّل في Firebase":"Google sign-in is not enabled in Firebase","تسمية بطاقة الأعضاء":"Members card label","تسمية بطاقة الدفع":"Payment card label","تسمية بطاقة النجوم":"Stars card label","تصفح المظاهر والعضويات داخل حسابك ثم اضغط إتمام.":"Browse themes and memberships in your account, then press Complete.","تصفّح المتجر ←":"Browse the store →","تطبيق":"Apply",
+"تعديل كل عناصر واجهة التطبيق من الداخل (نصوص، صور، أزرار، وبطاقات الإحصائيات)":"Edit every element of the app interface (texts, images, buttons and stat cards)","تعديل نجوم المهام الأساسية واليومية":"Edit stars of main and daily tasks",
+"تعذر إنشاء PDF — جرّب الطباعة المباشرة":"Could not create PDF — try direct printing","تعذر تجهيز الملف للتحميل":"Could not prepare the file for download","تعذر تحميل الملف":"Could not download the file","تعذر حفظ بيانات الدخول":"Could not save login data","تعذر قراءة الملف المحدد":"Could not read the selected file",
+"تعطيل":"Disable","تعيين الرقم":"Set number","تفاصيل الطلب":"Order details","تفعيل":"Enable","تفعيل الإعلان الإلزامي عند الدخول":"Enable mandatory notice on entry","تفعيل المهمة فوراً":"Activate task immediately","تفعيل خيار التحميل بعد الشراء":"Enable download after purchase","تفعيل رقم المبيعات اليدوي":"Enable manual sales number",
+"تقدر تحدد لكل مستخدم من تبويب المستخدمين: افتراضي / مجاني / مدفوع، وتحدد سعراً خاصاً لكل منتج من قائمة المنتجات. تُدفع الرسوم مرة واحدة لكل منتج.":"You can set per user from the Users tab: default / free / paid, and set a special price per product from the products list. The fee is paid once per product.",
+"تم إتمام المهمة (":"Task completed (","تم إرسال رمز التحقق إلى":"Verification code sent to","تم إرسال طلب شحن":"Top-up request sent","تم إرسال طلب شحن {n} نجمة 🌟 — الآن ادفع داخل البوت":"Top-up request for {n} stars 🌟 sent — now pay inside the bot","تم إلغاء الطلب":"Order cancelled","تم إلغاء كود الخصم":"Discount code removed","تم إنشاء القسم «":"Category created «","تم إنشاء الكوبون":"Coupon created",
+"تم التحميل ✅":"Downloaded ✅","تم التحميل ✅ وخصم":"Downloaded ✅ and deducted","تم التحميل ✅ وخصم {n} ⭐":"Downloaded ✅ and deducted {n} ⭐","تم الدفع بالنجوم وإصدار الفاتورة":"Paid with stars and invoice issued","تم تجهيز الفاتورة PDF ✅":"PDF invoice ready ✅","تم تحديث الرصيد (+":"Balance updated (+","تم تحديث حالة الطلب #":"Order status updated #","تم تحديث رصيد «":"Balance updated «","تم تحديث غلاف المنتج":"Product cover updated","تم تحديث نجوم المهمة «":"Task stars updated «","تم تسجيل":"Recorded","تم تسجيل الخروج":"Logged out","تم تسجيل دخول المالك وفتح لوحة الأدمن ✅":"Owner logged in and admin panel opened ✅","تم تسجيل سحب":"Withdrawal recorded","تم تطبيق المظهر «":"Theme applied «","تم تطبيق كود الخصم «":"Discount code applied «","تم تطبيق كود الخصم «X{n}» بنجاح":"Discount code «X{n}» applied successfully","تم تعميم المظهر «":"Theme published «","تم تعميم المظهر على المتجر":"Theme published to the store","تم تعيين رصيد «":"Balance set «","تم تفعيل اشتراك القسم «":"Category subscription activated «","تم تفعيل عضوية VIP 👑":"VIP membership activated 👑","تم تفعيل عضوية VIP+ 💎":"VIP+ membership activated 💎","تم توليد مظهر عشوائي — احفظه أو أضفه كمظهر":"Random theme generated — save it or add it as a theme",
+"تم حذف":"Deleted","تم حذف {n} فاتورة قديمة":"Deleted {n} old invoices","تم حذف {n} فاتورة ملغاة":"Deleted {n} cancelled invoices","تم حذف الفاتورة":"Invoice deleted","تم حذف القسم":"Category deleted","تم حذف المنتج":"Product deleted","تم حذف المهمة":"Task deleted","تم حفظ أرقام القسم":"Category numbers saved","تم حفظ أرقام النجوم وتحديثها للجميع":"Stars numbers saved and updated for everyone","تم حفظ إعدادات التحميل":"Download settings saved","تم حفظ إعدادات الموقع وتحديث الألوان للجميع":"Site settings saved and colors updated for everyone","تم حفظ الأرقام وتحديثها للجميع":"Numbers saved and updated for everyone","تم حفظ تعديلات المنتج":"Product changes saved","تم حفظ خيار التحميل لهذا المستخدم":"Download option saved for this user","تم حفظ نجوم المهام والأيام العشرة وتحديثها":"Task and ten-day stars saved and updated","تم حفظ وتطبيق كل تعديلات واجهة التطبيق بنجاح":"All app interface changes saved and applied","تم شحن":"Charged","تم نسخ الفاتورة الإلكترونية بالكامل":"Full e-invoice copied","تم نسخ رابط الإحالة (":"Referral link copied (","تم نسخ رقم الطلب":"Order number copied",
+"تمت إضافة «":"Added «","تمت إضافة «PRODNAME» إلى السلة 🛍️":"Added «PRODNAME» to cart 🛍️","تمت إضافة المظهر «":"Theme added «","تمت إضافة المنتج «":"Product added «","تمت إضافة المهمة «":"Task added «","تمت استعادة الألوان الافتراضية":"Default colors restored","تمت استعادة حقيبة Lolo الافتراضية":"Default Lolo bag restored","تمت الإزالة من المفضلة":"Removed from favorites","تمت الإضافة إلى المفضلة ❤️":"Added to favorites ❤️","توهج الخلفية (أعلى)":"Background glow (top)",
+"جاري تجهيز الملف...":"Preparing the file...","جاري تجهيز ملف PDF...":"Preparing PDF file...","حجم البيانات كبير جداً للمزامنة — صغّر الصور أو استخدم صوراً أصغر":"Data is too large to sync — shrink the images or use smaller ones",
+"حذف":"Delete","حذف الغلاف":"Delete cover","حذف الفواتير الملغاة":"Delete cancelled invoices","حذف القديمة":"Delete old ones","حذف القسم":"Delete category","حذف فاتورة مدفوعة لا ينقص رصيد أرباحك (تُحفظ قيمتها في رصيدك).":"Deleting a paid invoice does not reduce your earnings (its value is kept in your balance).","حذف كل الفواتير الأقدم من":"Delete all invoices older than","حذف كل الفواتير الملغاة؟":"Delete all cancelled invoices?","حذف هذه الفاتورة نهائياً؟":"Delete this invoice permanently?","حسابي":"My account","حفظ الأرقام":"Save numbers","حفظ النجوم":"Save stars","خطر / حذف":"Danger / delete","دائم ♾️":"Permanent ♾️","دخول بالإيميل":"Sign in with email",
+"ذهبي ناعم {n}":"Soft Gold {n}","ذهبي نيون {n}":"Neon Gold {n}","رسوم التحميل (⭐) — {n} = مجاني":"Download fee (⭐) — {n} = free","رصيد الأدمن • أرباح المبيعات ({n} طلب)":"Admin balance • Sales earnings ({n} orders)","رصيد النجوم":"Stars balance","رصيد النجوم غير كافٍ":"Not enough stars","رصيد نجومك غير كافٍ":"Your stars balance is not enough","رصيد نجومك غير كافٍ لإتمام الاشتراك":"Your stars balance is not enough to complete the subscription","رصيد نجومك غير كافٍ! اشحن رصيدك من تبويب حسابي ⭐":"Your stars balance is not enough! Top up from the My account tab ⭐","رصيدك لا يكفي لرسوم التحميل (":"Your balance is not enough for the download fee (","رصيدك: {n} ⭐":"Your balance: {n} ⭐","رفض":"Reject","رفع صورة أو فيديو من الهاتف للبيع كمنتج":"Upload an image or video from your phone to sell as a product","رقم الطلب:":"Order number:","رمز التحقق غير صحيح — تأكد من الرمز المكون من {n} أرقام":"Wrong verification code — make sure it is the {n}-digit code",
+"زر \"اكسب نجوم\"":"“Earn stars” button","زر \"تصفّح المتجر\"":"“Browse the store” button","زمردي ملكي":"Royal Emerald","سجّل دخول المالك عبر جوجل لتفعيل لوحة التحكم":"Sign in as owner with Google to enable the control panel","سعر القسم بالنجوم (⭐)":"Category price in stars (⭐)","سلة المشتريات":"Shopping cart","سنوي":"Yearly","سيتم خصم":"Will be deducted","شارة الواجهة العلوية (Pill Badge)":"Top interface badge (Pill Badge)","شاهد و تدلع حياتي 💋":"Watch and enjoy, my dear 💋","شحن الرصيد 🌟":"Top up balance 🌟","شراء ({n} ⭐)":"Buy ({n} ⭐)","شراء مرة واحدة (دائم)":"One-time purchase (permanent)","شرح / تعليمات المهمة (اختياري)":"Task description / instructions (optional)","شكراً لثقتك بنا! 🎀":"Thank you for trusting us! 🎀","شهري":"Monthly",
+"صاحب الحساب: Owner • Telegram ID: {n} • الإيميل: alqasimmustafa{n}@gmail.com":"Account owner: Owner • Telegram ID: {n} • Email: alqasimmustafa{n}@gmail.com","صلاحية الفئة":"Category access","صورة / رسم الواجهة (حقيبة Lolo أو صورة مخصصة من الجهاز)":"Interface image / drawing (Lolo bag or a custom image from the device)","صورة / شعار الموقع (من الجهاز)":"Site image / logo (from device)","صورة القسم (من الهاتف)":"Category image (from phone)","طريقة الدفع":"Payment method","عادي":"Normal",
+"عدد الأشخاص المسجلين عبر رابط الإحالة حالياً: {n} / {n}":"People registered through the referral link now: {n} / {n}","عدد الأعضاء / المستخدمين المعروض":"Displayed members / users count","عدد الأعضاء / المستخدمين اليدوي":"Manual members / users count","عدد النجوم للمهمة (⭐) *":"Task stars (⭐) *","عدد منتجات القسم: {n}":"Category products: {n}","عرض الكل ←":"View all →","عضو في المتجر":"Store member","عضويات VIP و VIP+":"VIP & VIP+ memberships","عمق الخلفية (أسفل)":"Background depth (bottom)","عناوين الأدمن":"Admin titles","عنوان الأقسام":"Categories title","عنوان الإعلان":"Notice title","عنوان الحالة الفارغة للأقسام":"Empty categories title","عنوان المهمة *":"Task title *","غروب كهرماني":"Amber Sunset","غير مسجل":"Not registered","غير مسجل بالإيميل بعد":"Not registered by email yet",
+"قسم الأقسام ونصوص الحالة الفارغة":"Categories section and empty-state texts","قناة المتجر:":"Store channel:","قيد الانتظار":"Pending","قيمة الخصم *":"Discount value *","قيمة بطاقة الدفع":"Payment card value","قيمة ثابتة ⭐":"Fixed value ⭐","قيمة رصيد النجوم المعروضة في البطاقة":"Stars balance value shown on the card","كل الأقسام":"All categories","كل المستخدمين":"All users",
+"كل نجمة يدفعها أي مستخدم تُضاف مباشرة لرصيدك هنا بدون أي سحب أو تسجيل. الطلب الملغي لا يُحسب.":"Every star any user pays is added directly to your balance here, with no withdrawal or recording. Cancelled orders are not counted.",
+"كود الخصم غير صالح أو غير مفعل":"Discount code is invalid or inactive","كود خصم (مثال: LOLO{n})":"Discount code (e.g. LOLO{n})","لا توجد أقسام بعد":"No categories yet","لا توجد بقايا لمنتجات محذوفة ✅":"No leftovers of deleted products ✅","لا توجد طلبات شراء بعد.":"No purchase orders yet.","لا توجد مشتريات بعد — بعد الشراء تظهر منتجاتك هنا وتشاهدها بلا حدود.":"No purchases yet — after buying, your products appear here and you can view them without limits.","لا توجد مظاهر مضافة من عندك بعد.":"You have not added any themes yet.","لا توجد منتجات في المفضلة بعد.":"No products in favorites yet.","لا يوجد ملف للتحميل":"No file to download","لديك هذا المنتج بالفعل — شاهده من حسابي ← منتجاتي":"You already own this product — view it from My account → My products","لم تشترِ شيئاً بعد":"You have not bought anything yet","لون البطاقات":"Cards color","لون الخلفية":"Background color","لون النجوم ⭐":"Stars color ⭐","لون النص":"Text color",
+"ما تعرف كيف تجيب الأيدي حق حسابك في تيليجرام؟":"Don't know how to get your Telegram ID?","متاح":"Available","متجر Lolo 🎀🍑":"Lolo Store 🎀🍑","متجر Lolo 🎀🍑 - متجرك داخل تيليجرام":"Lolo Store 🎀🍑 - your store inside Telegram","متجرك داخل تيليجرام":"Your store inside Telegram","متجرك داخل تيليجرام • الدفع بالنجوم ⭐":"Your store inside Telegram • Pay with stars ⭐","مثال: SUMMER{n}":"e.g. SUMMER{n}","مثال: قسم الحصريات":"e.g. Exclusives category","مثال: ليل الرياض":"e.g. Riyadh Night","مثال: مشاركة رأيك أو زيارة قسم جديد":"e.g. Share your opinion or visit a new category","مجاني":"Free","مدفوع بالنجوم ⭐":"Paid with stars ⭐","مدفوعة":"Paid","مرة واحدة لكل مستخدم":"Once per user","مرحباً بك في متجر Lolo 🎀🍑":"Welcome to Lolo Store 🎀🍑","معلومات الدفع":"Payment information","معلومات العميل":"Customer information","معلومات الفاتورة":"Invoice information","ملغاة":"Cancelled","ملغي":"Cancelled","من {n} عملية بيع مدفوعة (منتجات • VIP • مظاهر • اشتراكات • تحميل)":"From {n} paid sales (products • VIP • themes • subscriptions • downloads)","من يدفع الرسوم؟":"Who pays the fee?","منتجات مختارة، اشتراكات أقسام وعضويات VIP — الدفع حصرياً بالنجوم.":"Selected products, category subscriptions and VIP memberships — payment exclusively with stars.",
+"نؤكد أن هذه الفاتورة صادرة إلكترونياً من متجر Lolo، وتحتوي على تفاصيل الطلب والدفع الخاصة بالعميل.":"We confirm that this invoice was issued electronically by Lolo Store and contains the customer's order and payment details.","ناجح":"Successful","نجاح":"Success","نجوم الأيام العشرة للمهمة اليومية (من اليوم {n} إلى اليوم {n})":"Ten-day stars for the daily task (day {n} to day {n})","نجوم المهمة":"Task stars","نجوم مهمة الشراء من المتجر (⭐)":"Stars for the buy-from-store task (⭐)","نجوم مهمة دخول {n} أشخاص عبر الرابط (⭐)":"Stars for the {n}-people-via-link task (⭐)","نجوم موزعة / مستخدمة":"Distributed / used stars","نسبة مئوية %":"Percentage %","نشطة • +{n} ⭐":"Active • +{n} ⭐","نص \"عرض الكل\"":"“View all” text","نص الإعلان":"Notice text","نص خانة البحث":"Search box text","نص زر البحث":"Search button text","نوع البيع":"Sale type","نوع الخصم":"Discount type","نوع الدخول":"Login type",
+"هذا الحساب ليس حساب مالك المتجر":"This account is not the store owner's account","هذا الطلب ليس له Telegram ID صحيح":"This order has no valid Telegram ID","هذا الكود موجود مسبقاً":"This code already exists","هذا المستخدم ليس له Telegram ID صحيح":"This user has no valid Telegram ID","هذا المنتج مخصص لأعضاء VIP و VIP+ فقط":"This product is for VIP and VIP+ members only","هذا المنتج مخصص لأعضاء VIP+ فقط":"This product is for VIP+ members only","هذه الصلاحية خاصة بمالك الموقع الرئيسي فقط":"This permission is for the main site owner only","وصف الأقسام":"Categories description","وصف الحالة الفارغة للأقسام":"Empty categories description","وصف القسم":"Category description","وصف المنتج":"Product description","وصف المنتج...":"Product description...","وصف مختصر للقسم":"Short category description","وصلت للحد الأقصى للمخزون المتاح":"You reached the maximum available stock","يجب شراء المنتج أولاً":"You must buy the product first","يدفع رسوم":"Pays a fee","يرجى إدخال اسم القسم":"Please enter the category name","يرجى إدخال اسم المنتج":"Please enter the product name","يرجى إدخال البريد الإلكتروني":"Please enter the email","يرجى إدخال عنوان المهمة الجديدة":"Please enter the new task title","يرجى كتابة اسمك أو يوزر حسابك داخل تيليجرام قبل الضغط على أوافق وأتابع.":"Please write your name or Telegram username before pressing Agree & continue.","يرجى كتابة اسمك داخل تيليجرام أولاً":"Please write your Telegram name first","يمكن إضافة الأقسام وتحديد صورها واشتراكاتها الشهرية أو السنوية من لوحة التحكم.":"Categories, their images and monthly or yearly subscriptions can be added from the control panel.","يوم":"Day","يوم {n}":"Day {n}","يوم {n} (⭐)":"Day {n} (⭐)",
+"• اسم العميل:":"• Customer name:","• البريد الإلكتروني:":"• Email:","• تاريخ إصدار الفاتورة:":"• Invoice date:","• حالة الدفع:":"• Payment status:","• حالة الفاتورة:":"• Invoice status:","• رقم الفاتورة:":"• Invoice number:","• رقم عملية الدفع:":"• Payment transaction number:","• طريقة الدفع:":"• Payment method:",
+"↺ استعادة الألوان الافتراضية":"↺ Restore default colors","☆ اكسب نجوم":"☆ Earn stars","⚙️ إعدادات الموقع":"⚙️ Site settings","⚡ تجربة تسوق سريعة داخل تيليجرام":"⚡ Fast shopping inside Telegram","⚡ شحن الرصيد":"⚡ Top up balance","✅ أوافق وأتابع":"✅ Agree & continue","✅ تأكيد وإضافة النجوم":"✅ Confirm and add stars","✅ تم إرسال طلب الشحن":"✅ Top-up request sent","✅ تم الشراء":"✅ Purchased","✖ إلغاء الطلب":"✖ Cancel order","✨ الألوان الأساسية والأزرار":"✨ Main colors and buttons","❤️ الإعجابات":"❤️ Likes",
+"⬇️ تحميل إلى ألبوم الكاميرا ({n} ⭐)":"⬇️ Download to camera roll ({n} ⭐)","⬇️ تحميل إلى ألبوم الكاميرا (مدفوع ✓)":"⬇️ Download to camera roll (paid ✓)","⬇️ تحميل المشتريات إلى ألبوم الكاميرا":"⬇️ Download purchases to camera roll","⬇️ رسوم التحميل:":"⬇️ Download fee:","⬇️ رسوم تحميل خاصة (فارغ = الافتراضي)":"⬇️ Special download fee (empty = default)","⭐ إتمام الشراء بالنجوم ({n} ⭐)":"⭐ Complete purchase with stars ({n} ⭐)","⭐ تعديل قسم النجوم (الموزعة / المستخدمة)":"⭐ Edit stars section (distributed / used)",
+"🌐 تعميم على المتجر":"🌐 Publish to store","🎁 المهام":"🎁 Tasks","🎁 منتجاتي المشتراة":"🎁 My purchased products","🎟️ الكوبونات":"🎟️ Coupons","🎟️ كوبونات الخصم (تشتغل داخل السلة)":"🎟️ Discount coupons (work in the cart)","🎨 المظاهر":"🎨 Themes","🎨 كل ألوان الموقع (المعاينة فورية قبل الحفظ)":"🎨 All site colors (instant preview before saving)","🎨 مظاهر من عندك (تظهر للزوار في قائمة المظاهر)":"🎨 Your own themes (shown to visitors in the themes list)","🎨 واجهة التطبيق":"🎨 App interface","🎯 المهام والنجوم":"🎯 Tasks & stars","🎲 كود عشوائي":"🎲 Random code","🎲 مظهر عشوائي":"🎲 Random theme","🏪 المتجر":"🏪 Store",
+"👁️ المحتوى ظاهر للجميع • اشتراك شهري":"👁️ Content visible to everyone • Monthly subscription","👁️ المحتوى ظاهر للجميع • شراء مرة واحدة (دائم)":"👁️ Content visible to everyone • One-time purchase (permanent)","👁️ المشاهدات":"👁️ Views","👁️ عرض المحتوى":"👁️ View content","👁️ مشاهدات / ❤️ إعجابات ابتدائية":"👁️ Initial views / ❤️ likes","👑 عضويات VIP":"👑 VIP memberships","👑 عضوية VIP":"👑 VIP membership","👥 المستخدمون والنجوم":"👥 Users & stars","👥 دخول {n} أشخاص عبر الرابط المنسوخ":"👥 {n} people joining via the copied link","💎 عضوية VIP+":"💎 VIP+ membership","💰 رصيد حساب الأدمن (يتحدّث تلقائياً)":"💰 Admin account balance (updates automatically)","💳 طلبات شحن الرصيد ({n} بانتظار)":"💳 Top-up requests ({n} waiting)","💳 فتح البوت للدفع (@Lolo{n}m_bot)":"💳 Open the bot to pay (@Lolo{n}m_bot)","💾 حفظ أرقام النجوم":"💾 Save stars numbers","💾 حفظ إعدادات التحميل":"💾 Save download settings","💾 حفظ الأرقام":"💾 Save numbers","💾 حفظ الإعدادات":"💾 Save settings","💾 حفظ التعديلات":"💾 Save changes","💾 حفظ نجوم المهام والأيام":"💾 Save task and day stars","💾 حفظ وتطبيق تعديلات الواجهة فوراً":"💾 Save and apply interface changes now",
+"📊 الرئيسية":"📊 Overview","📋 نسخ رقم الطلب":"📋 Copy order number","📋 نسخ نص الفاتورة":"📋 Copy invoice text","📚 اشتراكات الأقسام":"📚 Category subscriptions","📢 إعلان إلزامي • تسجيل الاسم وأيدي تيليجرام":"📢 Mandatory notice • Register name and Telegram ID","📦 المنتجات":"📦 Products","📨 إرسال طلب الشحن ({n} نجمة)":"📨 Send top-up request ({n} stars)","🔒 إخفاء قبل الدفع":"🔒 Hide before payment","🔒 اشتراك سنوي":"🔒 Yearly subscription","🔒 الدفع داخل التطبيق متاح حصرياً بالنجوم ⭐ ولا توجد بطاقات بنكية أو محافظ خارجية.":"🔒 In-app payment is exclusively with stars ⭐; there are no bank cards or external wallets.","🔒 المحتوى مخفي قبل الدفع • 🖼️ له غلاف • شراء مرة واحدة (دائم)":"🔒 Content hidden before payment • 🖼️ Has a cover • One-time purchase (permanent)","🔒 زر الدفع داخل البوت لا يظهر إلا بعد إرسال الطلب.":"🔒 The pay button inside the bot appears only after sending the request.","🔒 منع عرض المحتوى قبل الدفع (يظهر الغلاف فقط)":"🔒 Block viewing content before payment (cover only)","🔓 إظهار قبل الدفع":"🔓 Show before payment","🔗 نسخ رابط الإحالة":"🔗 Copy referral link","🔤 النصوص والنجوم":"🔤 Texts & stars","🖨️ طباعة / حفظ PDF":"🖨️ Print / Save PDF","🖨️ طباعة مباشرة (طابعة)":"🖨️ Direct print (printer)","🖼️ إضافة غلاف":"🖼️ Add cover","🖼️ الخلفيات":"🖼️ Backgrounds","🖼️ تغيير الغلاف":"🖼️ Change cover","🖼️ غلاف المنتج (صورة تظهر في المتجر قبل الشراء)":"🖼️ Product cover (image shown in the store before purchase)","🗂️ الأقسام":"🗂️ Categories","🗑️ حذف":"🗑️ Delete","🗑️ حذف الفواتير القديمة":"🗑️ Delete old invoices","🚦 ألوان الحالات":"🚦 Status colors","🚫 منع التحميل":"🚫 Block download","🛍️ اشترِ شيئاً من المتجر":"🛍️ Buy something from the store","🛍️ مشترياتي":"🛍️ My purchases","🛡️ ألوان لوحة الأدمن":"🛡️ Admin panel colors","🛡️ لوحة تحكم الأدمن":"🛡️ Admin control panel","🟢 مفعّل • استُخدم {n} مرة":"🟢 Active • used {n} times","🤖 فتح @userinfobot في تيليجرام لجلب الأيدي":"🤖 Open @userinfobot in Telegram to get your ID","🧹 تنظيف المنتجات المحذوفة من السلة والمفضلة والأقسام":"🧹 Clean deleted products from cart, favorites and categories","🧾 الشحن والطلبات":"🧾 Top-ups & orders","🧾 الفاتورة":"🧾 Invoice","🧾 عرض الفاتورة الإلكترونية":"🧾 View e-invoice","🧾 عرض فواتيري":"🧾 View my invoices","🧾 فواتيري":"🧾 My invoices","🧾 نظام الفواتير الإلكتروني":"🧾 E-invoice system","🧾 نظام الفواتير الإلكتروني • LOLO-{n}":"🧾 E-invoice system • LOLO-{n}","🧾 نظام الفواتير الإلكتروني • فواتيري":"🧾 E-invoice system • My invoices"
+};
+var W={"أحمر":"Red","أخضر":"Green","أزرق":"Blue","أرجواني":"Purple","برتقالي":"Orange","بنفسجي":"Violet","ذهبي":"Gold","زمردي":"Emerald","سماوي":"Cyan","فيروزي":"Turquoise","ليموني":"Lime","نيلي":"Indigo","وردي":"Pink","فاتح":"Light","عميق":"Deep","ناعم":"Soft","نيون":"Neon","الأدمن":"Admin","ملكي":"Royal","عادي":"Normal","{n}":"{n}","م":"PM","ص":"AM"};
+
+  var AR=/[؀-ۿ]/;
+  var cache={}; try{cache=JSON.parse(localStorage.getItem("lolo_tr_cache")||"{}");}catch(e){}
+  var dirty=false;
+  function saveCache(){ if(!dirty)return; dirty=false; try{var k=Object.keys(cache); if(k.length>3000){cache={};} localStorage.setItem("lolo_tr_cache",JSON.stringify(cache));}catch(e){} }
+  function lat(s){return s.replace(/[٠-٩]/g,function(c){return String(c.charCodeAt(0)-1632);});}
+  function norm(s){
+    var nums=[];
+    var k=s.replace(/[‎‏]/g,"").replace(/[0-9٠-٩]+/g,function(m){nums.push(lat(m));return "{n}";});
+    return {key:k.replace(/\s+/g," ").trim(),nums:nums};
+  }
+  function fill(t,nums){var i=0;return t.replace(/\{n\}/g,function(){return i<nums.length?nums[i++]:"";});}
+  function glossary(key){
+    var parts=key.split(" "),out=[];
+    for(var i=0;i<parts.length;i++){ if(W.hasOwnProperty(parts[i]))out.push(W[parts[i]]); else return null; }
+    return out.join(" ");
+  }
+  function syncTr(s){ // returns translation or null
+    var n=norm(s); if(!n.key)return null;
+    var t=D.hasOwnProperty(n.key)?D[n.key]:null;
+    if(t===null)t=glossary(n.key);
+    if(t===null&&cache.hasOwnProperty(s.trim()))return cache[s.trim()];
+    return t===null?null:fill(t,n.nums);
+  }
+  var queue={},timer=null,inflight=0,pending=[];
+  function mt(text,cb){
+    (queue[text]=queue[text]||[]).push(cb);
+    if(!timer)timer=setTimeout(flush,120);
+  }
+  function flush(){
+    timer=null; var q=queue; queue={};
+    Object.keys(q).forEach(function(text){pending.push([text,q[text]]);});
+    pump();
+  }
+  function pump(){
+    while(inflight<4&&pending.length){
+      (function(item){
+        inflight++;
+        var url="https://translate.googleapis.com/translate_a/single?client=gtx&sl=ar&tl=en&dt=t&q="+encodeURIComponent(lat(item[0]));
+        fetch(url).then(function(r){return r.json();}).then(function(j){
+          var out=(j[0]||[]).map(function(x){return x[0];}).join("");
+          if(out){cache[item[0].trim()]=out;dirty=true;item[1].forEach(function(cb){cb(out);});}
+        }).catch(function(){}).then(function(){inflight--;saveCache();pump();});
+      })(pending.shift());
+    }
+  }
+  var orig=new WeakMap();
+  function tText(node){
+    var v=node.nodeValue; if(!v||!AR.test(v))return;
+    var p=node.parentNode; if(!p)return;
+    if(p.closest&&p.closest("[data-notr],script,style,textarea"))return;
+    var lead=v.match(/^\s*/)[0],trail=v.match(/\s*$/)[0];
+    var r=syncTr(v);
+    function set(t){ if(node.nodeValue===v){orig.set(node,v);node.nodeValue=lead+t+trail;} }
+    if(r!==null)set(r); else mt(v.trim(),function(t){set(t);});
+  }
+  var ATTRS=["placeholder","title","aria-label","alt"];
+  function tAttrs(el){
+    if(el.closest&&el.closest("[data-notr]"))return;
+    ATTRS.forEach(function(a){
+      var v=el.getAttribute&&el.getAttribute(a); if(!v||!AR.test(v))return;
+      var r=syncTr(v);
+      function set(t){ if(el.getAttribute(a)===v)el.setAttribute(a,t); }
+      if(r!==null)set(r); else mt(v.trim(),set);
+    });
+  }
+  function walk(root){
+    if(root.nodeType===3){tText(root);return;}
+    if(root.nodeType!==1)return;
+    var tn=root.tagName; if(tn==="SCRIPT"||tn==="STYLE")return;
+    tAttrs(root);
+    var w=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT,null),n;
+    while((n=w.nextNode())){ if(n.nodeType===3)tText(n); else if(n.tagName!=="SCRIPT"&&n.tagName!=="STYLE")tAttrs(n); }
+  }
+  document.documentElement.setAttribute("lang","en");
+  document.documentElement.setAttribute("dir","ltr");
+  document.documentElement.classList.add("lolo-en");
+  var st=document.createElement("style");
+  st.textContent="html.lolo-en body{direction:ltr;text-align:left}html.lolo-en .header-actions{margin-left:auto}html.lolo-en input,html.lolo-en textarea{direction:ltr;text-align:left}";
+  document.head.appendChild(st);
+  var mo=new MutationObserver(function(ms){
+    ms.forEach(function(m){
+      if(m.type==="characterData"){tText(m.target);}
+      else if(m.type==="attributes"){tAttrs(m.target);}
+      else m.addedNodes.forEach(walk);
+    });
+  });
+  function start(){
+    walk(document.body);
+    if(AR.test(document.title)){var r=syncTr(document.title);if(r)document.title=r;}
+    mo.observe(document.body,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:ATTRS});
+  }
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start);else start();
+  // canvas (PDF invoice) + dialogs
+  try{
+    var P=CanvasRenderingContext2D.prototype,ft=P.fillText,ms=P.measureText;
+    function cv(t){ if(typeof t!=="string"||!AR.test(t))return t; var r=syncTr(t); return r===null?t:r; }
+    P.fillText=function(t,x,y,w){return ft.call(this,cv(t),x,y,w);};
+    P.measureText=function(t){return ms.call(this,cv(t));};
+  }catch(e){}
+  ["alert","confirm","prompt"].forEach(function(f){
+    var o=window[f]; window[f]=function(m,d){ if(typeof m==="string"&&AR.test(m)){var r=syncTr(m);if(r)m=r;} return o.call(window,m,d); };
+  });
+})();
+
   </script>
 </body>
 </html>
