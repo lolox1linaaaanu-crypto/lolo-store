@@ -1959,11 +1959,16 @@
         }
       }
 
+      function stateForStorage() {
+        if (!firestoreDb || !state) return JSON.stringify(state);
+        return JSON.stringify(Object.assign({}, state, { products: [] }));
+      }
+
       function saveState() {
         try {
           if (!state) return;
           state.isOwner = ownerAuthorized();
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          localStorage.setItem(STORAGE_KEY, stateForStorage());
         } catch (err) {
           console.warn("Storage write warning:", err);
         }
@@ -2026,6 +2031,24 @@
         }
       }
 
+      function packCatalog(products) {
+        const shards = [];
+        let cur = [], size = 0;
+        (products || []).forEach(function (p) {
+          if (!p || !p.id) return;
+          const c = cleanForCloud(p);
+          const l = JSON.stringify(c).length;
+          if (cur.length && (size + l > 380000 || cur.length >= 80)) {
+            shards.push({ idx: shards.length, items: cur });
+            cur = []; size = 0;
+          }
+          cur.push(c);
+          size += l;
+        });
+        shards.push({ idx: shards.length, items: cur });
+        return shards;
+      }
+
       function cloudSetIfChanged(coll, id, data, key) {
         let clean;
         try { clean = cleanForCloud(data); } catch (_) { return; }
@@ -2041,7 +2064,7 @@
           .doc(String(id))
           .set(clean)
           .then(function () {
-            if (coll === "lolo_products" && cloudOwnerUser) showToast("☁️ تم نشر المنتج لكل الناس", "success");
+            if (coll === "lolo_catalog" && cloudOwnerUser) showToast("☁️ تم نشر المنتجات لكل الناس", "success");
           })
           .catch(function (err) {
             delete cloudHashes[key];
@@ -2129,7 +2152,7 @@
 
       function cloudAfterRemote() {
         cloudSchedulePush();
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+        try { localStorage.setItem(STORAGE_KEY, stateForStorage()); } catch (_) {}
         try { applyThemeColors(); } catch (_) {}
         try {
           const ae = document.activeElement;
@@ -2193,19 +2216,53 @@
             }
           }, cloudReportError);
 
-        db.collection("lolo_products").onSnapshot(function (snap) {
+        let catalogDocs = null, legacyDocs = null;
+        function applyProductsFromCloud() {
+          if (catalogDocs === null || legacyDocs === null) return;
           try {
-            if (snap.metadata.hasPendingWrites) return;
             isApplyingRemoteSnapshot = true;
-            const changed = cloudApplyList("products", "products", "p:", snap, true, function (a, b) {
-              return (Number(a._pos) || 0) - (Number(b._pos) || 0);
-            });
-            if (changed) cloudAfterRemote();
+            let items;
+            if (catalogDocs.length > 0) {
+              items = [];
+              catalogDocs
+                .slice()
+                .sort(function (a, b) { return (Number(a.idx) || 0) - (Number(b.idx) || 0); })
+                .forEach(function (d) { (d.items || []).forEach(function (it) { items.push(it); }); });
+            } else {
+              items = legacyDocs
+                .slice()
+                .sort(function (a, b) { return (Number(a._pos) || 0) - (Number(b._pos) || 0); })
+                .map(function (it) { const c = Object.assign({}, it); delete c._pos; return c; });
+            }
+            if (items.length === 0 && catalogDocs.length === 0 && !cloudSeenNonEmpty.products && (state.products || []).length > 0) {
+              cloudLoaded.products = true;
+              cloudSchedulePush();
+              return;
+            }
+            if (items.length > 0) cloudSeenNonEmpty.products = true;
+            state.products = items;
+            Object.keys(cloudHashes).forEach(function (k) { if (k.indexOf("cat:") === 0) delete cloudHashes[k]; });
+            packCatalog(items).forEach(function (sh) { cloudHashes["cat:s" + sh.idx] = stableStringify(cleanForCloud(sh)); });
+            cloudLoaded.products = true;
+            cloudAfterRemote();
+            if (cloudOwnerUser && catalogDocs.length > 0 && legacyDocs.length > 0) {
+              legacyDocs.forEach(function (d) { if (d && d.id) { try { db.collection("lolo_products").doc(String(d.id)).delete(); } catch (_) {} } });
+            }
           } catch (_) {
           } finally {
             isApplyingRemoteSnapshot = false;
           }
-        }, cloudReportError);
+        }
+        db.collection("lolo_catalog").onSnapshot(function (snap) {
+          if (snap.metadata.hasPendingWrites) return;
+          catalogDocs = snap.docs.map(function (d) { return d.data(); });
+          applyProductsFromCloud();
+        }, function (err) { if (catalogDocs === null) { catalogDocs = []; applyProductsFromCloud(); } cloudReportError(err); });
+        db.collection("lolo_products").onSnapshot(function (snap) {
+          if (snap.metadata.hasPendingWrites) return;
+          legacyDocs = snap.docs.map(function (d) { return d.data(); });
+          applyProductsFromCloud();
+        }, function (err) { if (legacyDocs === null) { legacyDocs = []; applyProductsFromCloud(); } cloudReportError(err); });
 
         db.collection("lolo_categories").onSnapshot(function (snap) {
           try {
@@ -2220,6 +2277,47 @@
             isApplyingRemoteSnapshot = false;
           }
         }, cloudReportError);
+      }
+
+      function importInboxProducts(docs, tries) {
+        tries = tries || 0;
+        if (!cloudLoaded.products) {
+          if (tries < 20) setTimeout(function () { importInboxProducts(docs, tries + 1); }, 1500);
+          return;
+        }
+        let added = 0;
+        const defPrice = Math.max(0, Math.floor(Number((state.storeSettings || {}).importPrice)));
+        docs.forEach(function (d) {
+          if (!d || !d.id) return;
+          if (!(state.products || []).some(function (p) { return p.id === d.id; })) {
+            state.products.push({
+              id: d.id,
+              name: String(d.name || "منتج"),
+              priceStars: isNaN(defPrice) ? 20 : defPrice,
+              stock: 999999,
+              categoryId: "",
+              accessTier: "ALL",
+              description: "",
+              mediaUrl: "",
+              mediaType: d.tgKind === "photo" ? "image" : "video",
+              coverUrl: "",
+              lockBeforePay: true,
+              plan: "ONCE",
+              views: 0,
+              likes: 0,
+              tgFileId: d.tgFileId,
+              tgKind: d.tgKind || "video",
+              hidden: true
+            });
+            added++;
+          }
+          try { firestoreDb.collection("lolo_inbox").doc(String(d.id)).delete(); } catch (_) {}
+        });
+        if (added) {
+          saveState();
+          showToast("📥 تم استيراد " + added + " منتج جديد من قناة تيليجرام (مخفي — حدد السعر والقسم ثم أظهره)", "success");
+          renderCurrentView();
+        }
       }
 
       function cloudStartOwnerListeners() {
@@ -2255,6 +2353,13 @@
             } finally {
               isApplyingRemoteSnapshot = false;
             }
+          }, cloudReportError)
+        );
+
+        cloudOwnerUnsubs.push(
+          db.collection("lolo_inbox").onSnapshot(function (snap) {
+            const docs = snap.docs.map(function (d) { return d.data(); });
+            if (docs.length) importInboxProducts(docs);
           }, cloudReportError)
         );
 
@@ -2297,12 +2402,11 @@
         }
         if (cloudLoaded.products) {
           const ids = {};
-          (state.products || []).forEach(function (p, i) {
-            if (!p || !p.id) return;
-            ids[p.id] = true;
-            cloudSetIfChanged("lolo_products", p.id, Object.assign({}, p, { _pos: i }), "p:" + p.id);
+          packCatalog(state.products || []).forEach(function (sh) {
+            ids["s" + sh.idx] = true;
+            cloudSetIfChanged("lolo_catalog", "s" + sh.idx, sh, "cat:s" + sh.idx);
           });
-          cloudDeleteMissing("lolo_products", "p:", ids);
+          cloudDeleteMissing("lolo_catalog", "cat:", ids);
         }
         if (cloudLoaded.categories) {
           const ids = {};
@@ -3012,6 +3116,173 @@
         st.textContent = "body.lolo-protect{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}body.lolo-protect input,body.lolo-protect textarea{-webkit-user-select:text;user-select:text}body.lolo-protect img{-webkit-user-drag:none;-webkit-touch-callout:none}";
         document.head.appendChild(st);
       })();
+
+      /* ===================== TELEGRAM-HOSTED PRODUCTS (thumbs, resend, bulk tools) ===================== */
+      const thumbCache = {};
+      const BLANK_IMG = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+      function coverImgHtml(p) {
+        if (p.coverUrl) return '<img src="' + escapeHtml(p.coverUrl) + '" alt="' + escapeHtml(p.name) + '" />';
+        if (p.tgFileId) return '<img data-thumb="' + escapeHtml(p.id) + '" src="' + (thumbCache[p.id] || BLANK_IMG) + '" alt="' + escapeHtml(p.name) + '" />';
+        return "";
+      }
+      function hydrateThumbs() {
+        if (!firestoreDb) return;
+        const imgs = document.querySelectorAll("img[data-thumb]");
+        for (let i = 0; i < imgs.length; i++) {
+          const img = imgs[i];
+          const id = img.getAttribute("data-thumb");
+          if (thumbCache[id]) { img.src = thumbCache[id]; img.removeAttribute("data-thumb"); continue; }
+          if (img.getAttribute("data-busy")) continue;
+          img.setAttribute("data-busy", "1");
+          (function (el, tid) {
+            firestoreDb.collection("lolo_thumbs").doc(String(tid)).get().then(function (snap) {
+              if (snap.exists && snap.data().d) { thumbCache[tid] = snap.data().d; el.src = thumbCache[tid]; }
+              el.removeAttribute("data-thumb");
+            }).catch(function () { el.removeAttribute("data-busy"); });
+          })(img, id);
+        }
+      }
+      (function () {
+        let t = null;
+        new MutationObserver(function () {
+          if (t) return;
+          t = setTimeout(function () { t = null; if (document.querySelector("img[data-thumb]:not([data-busy])")) hydrateThumbs(); }, 120);
+        }).observe(document.documentElement, { childList: true, subtree: true });
+      })();
+
+      document.addEventListener("click", function (e) {
+        const more = e.target.closest && e.target.closest("#storeMoreBtn");
+        if (more) {
+          state.ui.storeLimit = (Number(state.ui.storeLimit) || 24) + 24;
+          renderCurrentView();
+          return;
+        }
+        const rs = e.target.closest && e.target.closest("[data-tg-resend]");
+        if (!rs) return;
+        const pid = rs.getAttribute("data-tg-resend");
+        const prod = (state.products || []).find(function (p) { return p.id === pid; });
+        const tg = normalizeTelegramId((state.currentUser && state.currentUser.telegramId) || (state.telegramGate && state.telegramGate.enteredTelegramId) || "");
+        if (!prod || !tg || !firestoreDb) { showToast("تعذر الطلب — تأكد من الـ Telegram ID", "error"); return; }
+        firestoreDb.collection("lolo_resend").doc(tg + "_" + pid).set({
+          telegramId: tg, productId: pid, fileId: prod.tgFileId, kind: prod.tgKind || "video", name: String(prod.name || ""), ts: Date.now()
+        }).then(function () {
+          showToast("📩 تم الطلب — افتح البوت @" + TELEGRAM_BOT_USERNAME + " وتأكد إنك ضغطت Start", "success");
+        }).catch(function () { showToast("تعذر إرسال الطلب", "error"); });
+      });
+
+      function bulkFiltered() {
+        const f = state.ui.bulkFilter || "ALL";
+        const q = String(state.ui.bulkQ || "").trim().toLowerCase();
+        return (state.products || []).filter(function (p) {
+          if (f === "NOCAT" && p.categoryId) return false;
+          if (f === "HIDDEN" && !p.hidden) return false;
+          if (f === "VISIBLE" && p.hidden) return false;
+          if (f === "TG" && !p.tgFileId) return false;
+          if (q && String(p.name || "").toLowerCase().indexOf(q) === -1) return false;
+          return true;
+        });
+      }
+      function renderBulkToolHtml() {
+        const list = bulkFiltered();
+        const per = 30;
+        const pages = Math.max(1, Math.ceil(list.length / per));
+        const page = Math.min(Math.max(1, Number(state.ui.bulkPage) || 1), pages);
+        const rows = list.slice((page - 1) * per, page * per);
+        const catName = {};
+        (state.categories || []).forEach(function (c) { catName[c.id] = c.name; });
+        const f = state.ui.bulkFilter || "ALL";
+        const opt = function (v, t) { return '<option value="' + v + '"' + (f === v ? " selected" : "") + ">" + t + "</option>"; };
+        return (
+          '<div class="list-record" style="margin:10px 0;">' +
+          '<strong style="font-size:13px;color:#fcd34d;">📦 إدارة المنتجات بالجملة (' + list.length + " من " + (state.products || []).length + ")</strong>" +
+          '<div style="font-size:11px;color:var(--text-muted);margin:4px 0;">المنتجات اللي ترسلها لقناة تيليجرام تنضاف هنا تلقائياً كمسودة مخفية. حدد عدة منتجات وانقلها لقسم أو حدد سعرها مرة وحدة.</div>' +
+          '<div class="form-row-2"><select id="bulkFilter" class="select-field">' + opt("ALL", "كل المنتجات") + opt("NOCAT", "بدون قسم") + opt("HIDDEN", "مخفية (مسودات)") + opt("VISIBLE", "ظاهرة") + opt("TG", "من تيليجرام") + "</select>" +
+          '<input type="text" id="bulkSearch" class="input-field" placeholder="بحث بالاسم..." value="' + escapeHtml(state.ui.bulkQ || "") + '" /></div>' +
+          '<div style="display:flex;gap:6px;margin:6px 0;"><button type="button" class="btn btn-secondary btn-sm" id="bulkSelAll">تحديد الكل في الصفحة</button><button type="button" class="btn btn-secondary btn-sm" id="bulkSelAllFiltered">تحديد كل النتائج (' + list.length + ")</button></div>" +
+          '<div style="display:flex;flex-direction:column;gap:4px;max-height:360px;overflow:auto;">' +
+          (rows.length
+            ? rows.map(function (p) {
+                return '<label class="checkbox-row" style="align-items:center;"><input type="checkbox" class="bulk-chk" value="' + escapeHtml(p.id) + '" /> ' +
+                  (p.tgFileId ? "📩 " : "") + (p.hidden ? "🙈 " : "") + escapeHtml(p.name) + ' <span style="font-size:10px;color:var(--text-muted);">(' + Number(p.priceStars || 0) + "⭐" + (p.categoryId && catName[p.categoryId] ? " • " + escapeHtml(catName[p.categoryId]) : " • بدون قسم") + ")</span></label>";
+              }).join("")
+            : '<div style="font-size:12px;color:var(--text-muted);">لا توجد نتائج.</div>') +
+          "</div>" +
+          '<div style="display:flex;gap:6px;align-items:center;justify-content:center;margin:6px 0;"><button type="button" class="btn btn-secondary btn-sm" id="bulkPrev">◀</button><span style="font-size:12px;">صفحة ' + page + " / " + pages + '</span><button type="button" class="btn btn-secondary btn-sm" id="bulkNext">▶</button></div>' +
+          '<div class="form-row-2"><select id="bulkCat" class="select-field"><option value="">— بدون قسم —</option>' +
+          (state.categories || []).map(function (c) { return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.name) + "</option>"; }).join("") +
+          '</select><button type="button" class="btn btn-primary btn-sm" id="bulkSetCat">📂 انقل المحدد للقسم</button></div>' +
+          '<div class="form-row-2"><input type="number" min="0" id="bulkPrice" class="input-field" placeholder="السعر بالنجوم" /><button type="button" class="btn btn-primary btn-sm" id="bulkSetPrice">⭐ حدد السعر للمحدد</button></div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-success btn-sm" id="bulkShow">👁️ إظهار</button><button type="button" class="btn btn-secondary btn-sm" id="bulkHide">🙈 إخفاء</button><button type="button" class="btn btn-danger btn-sm" id="bulkDelete">🗑️ حذف المحدد</button></div>' +
+          '<div style="margin-top:8px;border-top:1px solid rgba(255,255,255,.08);padding-top:8px;"><label class="field-label">💲 السعر الافتراضي للمنتجات المستوردة من القناة (⭐)</label><div style="display:flex;gap:6px;"><input type="number" min="0" id="bulkImportPrice" class="input-field" value="' + (state.storeSettings.importPrice === undefined ? 20 : Number(state.storeSettings.importPrice)) + '" /><button type="button" class="btn btn-warning btn-sm" id="bulkSaveImportPrice">حفظ</button></div></div>' +
+          "</div>"
+        );
+      }
+      function bindBulkTool() {
+        if (!document.getElementById("bulkFilter")) return;
+        const rerender = function () { saveState(); renderCurrentView(); };
+        const checked = function () {
+          const ids = [];
+          document.querySelectorAll(".bulk-chk:checked").forEach(function (c) { ids.push(c.value); });
+          if (state.ui.bulkAllIds && state.ui.bulkAllIds.length) return state.ui.bulkAllIds;
+          return ids;
+        };
+        const byId = function (ids) { const m = {}; ids.forEach(function (i) { m[i] = true; }); return m; };
+        document.getElementById("bulkFilter").addEventListener("change", function (e) { state.ui.bulkFilter = e.target.value; state.ui.bulkPage = 1; state.ui.bulkAllIds = null; renderCurrentView(); });
+        document.getElementById("bulkSearch").addEventListener("change", function (e) { state.ui.bulkQ = e.target.value; state.ui.bulkPage = 1; state.ui.bulkAllIds = null; renderCurrentView(); });
+        document.getElementById("bulkPrev").addEventListener("click", function () { state.ui.bulkPage = Math.max(1, (Number(state.ui.bulkPage) || 1) - 1); renderCurrentView(); });
+        document.getElementById("bulkNext").addEventListener("click", function () { state.ui.bulkPage = (Number(state.ui.bulkPage) || 1) + 1; renderCurrentView(); });
+        document.getElementById("bulkSelAll").addEventListener("click", function () { document.querySelectorAll(".bulk-chk").forEach(function (c) { c.checked = true; }); });
+        document.getElementById("bulkSelAllFiltered").addEventListener("click", function () {
+          state.ui.bulkAllIds = bulkFiltered().map(function (p) { return p.id; });
+          document.querySelectorAll(".bulk-chk").forEach(function (c) { c.checked = true; });
+          showToast("تم تحديد كل النتائج (" + state.ui.bulkAllIds.length + ") — الإجراء القادم يطبَّق عليها كلها", "success");
+        });
+        const need = function () { if (!requireOwner()) return null; const ids = checked(); if (!ids.length) { showToast("حدد منتج واحد على الأقل", "error"); return null; } return ids; };
+        document.getElementById("bulkSetCat").addEventListener("click", function () {
+          const ids = need(); if (!ids) return;
+          const cid = document.getElementById("bulkCat").value;
+          const m = byId(ids);
+          (state.categories || []).forEach(function (c) { c.productIds = (c.productIds || []).filter(function (x) { return !m[x]; }); });
+          const target = (state.categories || []).find(function (c) { return c.id === cid; });
+          (state.products || []).forEach(function (p) { if (m[p.id]) p.categoryId = cid; });
+          if (target) { target.productIds = target.productIds || []; ids.forEach(function (x) { target.productIds.push(x); }); }
+          state.ui.bulkAllIds = null;
+          showToast("تم نقل " + ids.length + " منتج", "success"); rerender();
+        });
+        document.getElementById("bulkSetPrice").addEventListener("click", function () {
+          const ids = need(); if (!ids) return;
+          const v = Math.max(0, Math.floor(Number(document.getElementById("bulkPrice").value)));
+          if (isNaN(v)) { showToast("اكتب السعر", "error"); return; }
+          const m = byId(ids);
+          (state.products || []).forEach(function (p) { if (m[p.id]) p.priceStars = v; });
+          state.ui.bulkAllIds = null;
+          showToast("تم تحديد السعر " + v + " ⭐ لـ " + ids.length + " منتج", "success"); rerender();
+        });
+        const setHidden = function (h) {
+          const ids = need(); if (!ids) return;
+          const m = byId(ids);
+          (state.products || []).forEach(function (p) { if (m[p.id]) p.hidden = h; });
+          state.ui.bulkAllIds = null;
+          showToast((h ? "تم إخفاء " : "تم إظهار ") + ids.length + " منتج", "success"); rerender();
+        };
+        document.getElementById("bulkShow").addEventListener("click", function () { setHidden(false); });
+        document.getElementById("bulkHide").addEventListener("click", function () { setHidden(true); });
+        document.getElementById("bulkDelete").addEventListener("click", function () {
+          const ids = need(); if (!ids) return;
+          appConfirm("حذف " + ids.length + " منتج نهائياً؟", function () {
+            const m = byId(ids);
+            (state.products || []).forEach(function (p) { if (m[p.id]) { deleteMediaPtr(p.mediaUrl); if (p.tgFileId && firestoreDb) { try { firestoreDb.collection("lolo_thumbs").doc(String(p.id)).delete(); } catch (_) {} } } });
+            state.products = (state.products || []).filter(function (p) { return !m[p.id]; });
+            cleanupDeletedProducts();
+            state.ui.bulkAllIds = null;
+            showToast("تم حذف " + ids.length + " منتج", "success"); rerender();
+          });
+        });
+        document.getElementById("bulkSaveImportPrice").addEventListener("click", function () {
+          state.storeSettings.importPrice = Math.max(0, Math.floor(Number(document.getElementById("bulkImportPrice").value) || 0));
+          saveState(); showToast("تم حفظ السعر الافتراضي", "success");
+        });
+      }
 
       function readFileAsDataUrl(fileInput, callback) {
         try {
@@ -4023,6 +4294,11 @@
             })
             .join("");
 
+        const limKey = selectedCatId + "|" + searchTerm + "|" + sortMode;
+        if (state.ui.storeLimitKey !== limKey) { state.ui.storeLimitKey = limKey; state.ui.storeLimit = 24; }
+        const storeLimit = Number(state.ui.storeLimit) || 24;
+        const totalFiltered = filtered.length;
+        filtered = filtered.slice(0, storeLimit);
         const productsHtml =
           filtered.length === 0
             ? '<div class="empty-box">' +
@@ -4054,10 +4330,12 @@
                       : '<span style="font-size:28px;">✨</span>';
                   let mediaHtml;
                   if (lockedNow) {
-                    mediaHtml = p.coverUrl
-                      ? '<img src="' + escapeHtml(p.coverUrl) + '" alt="' + escapeHtml(p.name) + '" />' +
+                    mediaHtml = p.coverUrl || p.tgFileId
+                      ? coverImgHtml(p) +
                         '<span class="lock-chip">🔒 يظهر بعد الدفع</span>'
                       : '<div class="lock-box"><span style="font-size:30px;">🔒</span><span>يظهر بعد الدفع</span></div>';
+                  } else if (p.tgFileId && !p.coverUrl) {
+                    mediaHtml = coverImgHtml(p) + '<span class="lock-chip">📩 يوصلك في تيليجرام</span>';
                   } else if (p.coverUrl) {
                     mediaHtml =
                       '<img src="' + escapeHtml(p.coverUrl) + '" alt="' + escapeHtml(p.name) + '" />' +
@@ -4152,6 +4430,7 @@
           "</section>" +
           "<section>" +
           productsHtml +
+          (totalFiltered > storeLimit ? '<button type="button" class="btn btn-secondary btn-block" id="storeMoreBtn" style="margin-top:10px;">عرض المزيد (' + (totalFiltered - storeLimit) + ' متبقي)</button>' : "") +
           "</section>"
         );
       }
@@ -4733,7 +5012,9 @@
                   name: prod.name,
                   qty: Number(cItem.qty) || 1,
                   priceStars: Number(prod.priceStars) || 0,
-                  plan: prod.plan && PLAN_DAYS[prod.plan] ? prod.plan : "ONCE"
+                  plan: prod.plan && PLAN_DAYS[prod.plan] ? prod.plan : "ONCE",
+                  tgFileId: prod.tgFileId || "",
+                  tgKind: prod.tgKind || ""
                 };
               })
               .filter(Boolean);
@@ -4803,7 +5084,9 @@
               status: "مدفوعة",
               paymentStatus: "ناجح",
               createdAt: new Date().toLocaleString("ar-EG"),
-              createdTs: Date.now()
+              createdTs: Date.now(),
+              hasTg: cartItems.some(function (ci) { return ci.tgFileId; }),
+              tgDelivered: false
             };
 
             state.orders.unshift(createdOrder);
@@ -5382,7 +5665,11 @@
                 ? '<span class="badge badge-vip">' + PLAN_LABELS[plan] + " • باقي " + left + " يوم</span>"
                 : '<span class="badge" style="background:rgba(239,68,68,0.2);color:#fca5a5;">انتهى الاشتراك</span>';
             let media = "";
-            if (active && prod && prod.mediaUrl) {
+            if (active && prod && prod.tgFileId) {
+              media =
+                '<div style="font-size:12px;color:#a7f3d0;margin-top:6px;">📩 المحتوى يوصلك في محادثة البوت @' + TELEGRAM_BOT_USERNAME + " (لازم تضغط Start في البوت مرة وحدة).</div>" +
+                '<button type="button" class="btn btn-secondary btn-sm btn-block" style="margin-top:6px;" data-tg-resend="' + escapeHtml(prod.id) + '">📩 أعد إرسال المحتوى لي</button>';
+            } else if (active && prod && prod.mediaUrl) {
               media =
                 prod.mediaType === "video"
                   ? videoHtml(prod.mediaUrl, "purchase-media", "", 'preload="metadata"')
@@ -6156,6 +6443,7 @@
             (state.products || []).length === 0
               ? '<div style="font-size:12px;color:#a7f3d0;">لا توجد منتجات بعد — أضف منتجاً جديداً أو ارفع صورة/فيديو من الهاتف.</div>'
               : (state.products || [])
+                  .slice(0, 10)
                   .map(function (p) {
                     return (
                       '<div class="list-record">' +
@@ -6194,6 +6482,7 @@
 
           bodyHtml =
             renderDownloadSettingsHtml() +
+            renderBulkToolHtml() +
             '<button type="button" class="btn btn-secondary btn-sm btn-block" id="admCleanupProdsBtn" style="margin:8px 0;">🧹 تنظيف المنتجات المحذوفة من السلة والمفضلة والأقسام</button>' +
             '<strong style="font-size:14px;color:var(--admin-orange-bright);">إضافة منتج جديد (صورة أو فيديو من الهاتف)</strong>' +
             '<div><label class="field-label">اسم المنتج *</label><input type="text" id="admProdName" class="input-field" placeholder="اسم المنتج" /></div>' +
@@ -6216,9 +6505,9 @@
             '<div><label class="field-label">👁️ مشاهدات / ❤️ إعجابات ابتدائية</label><div style="display:flex;gap:6px;"><input type="number" min="0" id="admProdViews" class="input-field" value="0" /><input type="number" min="0" id="admProdLikes" class="input-field" value="0" /></div></div>' +
             "</div>" +
             '<button type="button" class="btn btn-success btn-block" id="admCreateProdBtn">+ إضافة المنتج</button>' +
-            '<div style="margin-top:8px;"><strong style="font-size:13px;color:#a7f3d0;">المنتجات (' +
+            '<div style="margin-top:8px;"><strong style="font-size:13px;color:#a7f3d0;">آخر 10 منتجات (من ' +
             (state.products || []).length +
-            ')</strong><div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">' +
+            ' — الباقي من الإدارة بالجملة فوق)</strong><div style="display:flex;flex-direction:column;gap:8px;margin-top:6px;">' +
             prodList +
             "</div></div>";
         } else if (sec === "categories") {
@@ -6226,6 +6515,7 @@
             (state.products || []).length === 0
               ? '<div style="font-size:11px;color:#a7f3d0;">أضف منتجات أولاً لتخصيصها للقسم.</div>'
               : (state.products || [])
+                  .slice(0, 100)
                   .map(function (p) {
                     return (
                       '<label class="checkbox-row"><input type="checkbox" class="adm-cat-prod-chk" value="' +
@@ -6601,6 +6891,7 @@
       }
 
       function bindOwnerAdminExtras() {
+        bindBulkTool();
         const all = function (sel, fn) { document.querySelectorAll(sel).forEach(fn); };
         const num = function (id) { return Math.max(0, Math.floor(Number(document.getElementById(id) && document.getElementById(id).value) || 0)); };
 
