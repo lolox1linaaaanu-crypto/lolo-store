@@ -3175,9 +3175,14 @@
           }).catch(function () { showToast("تعذر الاتصال بالبوت", "error"); });
       });
 
+      const DEFAULT_WORKER_URL = "https://lolo-store-bot1.lolox1linaaaanu.workers.dev";
       function workerBase() {
         const u = String((state.storeSettings || {}).workerUrl || "").trim().replace(/\/+$/, "");
-        return /^https:\/\//.test(u) ? u : "";
+        try {
+          const h = new URL(u).hostname;
+          if (/^https:/.test(u) && /\.workers\.dev$/.test(h)) return u;
+        } catch (_) {}
+        return DEFAULT_WORKER_URL;
       }
       function tgDeliverOrder(orderId, attempt) {
         const wu = workerBase();
