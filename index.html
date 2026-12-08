@@ -5648,30 +5648,37 @@
       /* ===================================================================
          MY PURCHASES (منتجاتي المشتراة) — مشاهدة بلا حدود بعد الشراء
          =================================================================== */
-      function getMyPurchasedItems() {
+      function getMyOrders() {
+        const user = state.currentUser || {};
         const tg = normalizeTelegramId(
-          (state.currentUser && state.currentUser.telegramId) ||
+          user.telegramId ||
             (state.telegramGate && state.telegramGate.enteredTelegramId) || ""
         );
+        const handle = normalizeTelegramHandle(
+          user.telegram || (state.telegramGate && state.telegramGate.enteredHandle) || ""
+        );
+        return (state.orders || []).filter(function (order) {
+          if (!order || order.status === "ملغاة") return false;
+          const orderTg = normalizeTelegramId(order.buyerTelegramId || "");
+          const orderHandle = normalizeTelegramHandle(order.buyerTelegram || "");
+          if (tg && orderTg && orderTg !== "غير محدد") return orderTg === tg;
+          return Boolean(handle && orderHandle && handle.toLowerCase() === orderHandle.toLowerCase());
+        });
+      }
+
+      function getMyPurchasedItems() {
         const seen = {};
         const out = [];
-        (state.orders || []).forEach(function (o) {
-          if (!o || o.status === "ملغاة") return;
-          if (ownerAuthorized() && tg && normalizeTelegramId(o.buyerTelegramId) !== tg) return;
-          (o.items || []).forEach(function (it) {
-            if (!it || !it.productId || seen[it.productId]) return;
-            if (!(state.products || []).some(function (p) { return p.id === it.productId; })) return;
-            seen[it.productId] = true;
-            out.push(it);
+        getMyOrders().forEach(function (order) {
+          (order.items || []).forEach(function (item) {
+            if (!item || !item.productId) return;
+            const key = String(item.productId);
+            if (seen[key]) return;
+            seen[key] = true;
+            // Keep the purchase record even if the product is later removed from the catalogue.
+            out.push(item);
           });
         });
-        if (ownerAuthorized()) {
-          (state.products || []).forEach(function (p) {
-            if (!p || seen[p.id]) return;
-            seen[p.id] = true;
-            out.push({ productId: p.id, name: p.name, plan: "ONCE" });
-          });
-        }
         return out;
       }
 
@@ -5708,6 +5715,8 @@
               media = '<div style="font-size:11px;color:#fca5a5;margin-top:6px;">🔒 جدّد الاشتراك من المتجر لمشاهدة المحتوى.</div>';
             } else if (prod && prod.description) {
               media = '<div style="font-size:12px;color:var(--text-muted);margin-top:6px;">' + escapeHtml(prod.description) + "</div>";
+            } else if (!prod) {
+              media = '<div style="font-size:11px;color:var(--text-muted);margin-top:6px;">هذا المنتج لم يعد معروضاً في المتجر، لكن سجل شرائك محفوظ هنا.</div>';
             }
             let dlBtn = "";
             if (active && prod && prod.mediaUrl) {
@@ -5799,8 +5808,8 @@
           "</div>" +
           '<div class="stats-row-3">' +
           '<div class="stat-mini"><div class="stat-mini-val">' +
-          (state.orders || []).length +
-          '</div><div class="stat-mini-lbl">إجمالي الطلبات</div></div>' +
+          getMyOrders().length +
+          '</div><div class="stat-mini-lbl">إجمالي طلباتي</div></div>' +
           '<div class="stat-mini"><div class="stat-mini-val" style="color:var(--star-gold);">' +
           ((Number(u.stars) || 0) + (canSeeAdmin ? getAdminWallet().wallet : 0)) +
           ' ⭐</div><div class="stat-mini-lbl">رصيد النجوم</div></div>' +
