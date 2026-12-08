@@ -3163,12 +3163,34 @@
         const prod = (state.products || []).find(function (p) { return p.id === pid; });
         const tg = normalizeTelegramId((state.currentUser && state.currentUser.telegramId) || (state.telegramGate && state.telegramGate.enteredTelegramId) || "");
         if (!prod || !tg || !firestoreDb) { showToast("تعذر الطلب — تأكد من الـ Telegram ID", "error"); return; }
-        firestoreDb.collection("lolo_resend").doc(tg + "_" + pid).set({
-          telegramId: tg, productId: pid, fileId: prod.tgFileId, kind: prod.tgKind || "video", name: String(prod.name || ""), ts: Date.now()
-        }).then(function () {
-          showToast("📩 تم الطلب — افتح البوت @" + TELEGRAM_BOT_USERNAME + " وتأكد إنك ضغطت Start", "success");
-        }).catch(function () { showToast("تعذر إرسال الطلب", "error"); });
+        const wu = workerBase();
+        if (!wu) { showToast("رابط البوت (Worker) غير مضبوط — كلم الأدمن", "error"); return; }
+        fetch(wu + "/resend", { method: "POST", body: JSON.stringify({ telegramId: tg, productId: pid }) })
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (j && j.ok) showToast("📩 تم إرسال المحتوى لك في البوت", "success");
+            else if (j && j.error === "wait") showToast("انتظر دقيقة ثم حاول مرة ثانية", "error");
+            else if (j && j.error === "not_purchased") showToast("ما لقينا شراء لهذا المنتج على حسابك", "error");
+            else showToast("افتح البوت @" + TELEGRAM_BOT_USERNAME + " واضغط Start ثم جرّب مرة ثانية", "error");
+          }).catch(function () { showToast("تعذر الاتصال بالبوت", "error"); });
       });
+
+      function workerBase() {
+        const u = String((state.storeSettings || {}).workerUrl || "").trim().replace(/\/+$/, "");
+        return /^https:\/\//.test(u) ? u : "";
+      }
+      function tgDeliverOrder(orderId, attempt) {
+        const wu = workerBase();
+        if (!wu) return;
+        attempt = attempt || 0;
+        fetch(wu + "/deliver", { method: "POST", body: JSON.stringify({ orderId: orderId }) })
+          .then(function (r) { return r.json(); })
+          .then(function (j) {
+            if (j && (j.ok || j.already)) { showToast("📩 تم إرسال المحتوى إلى البوت", "success"); return; }
+            if (j && j.error === "send_failed") { showToast("افتح البوت @" + TELEGRAM_BOT_USERNAME + " واضغط Start ليوصلك المحتوى", "error"); return; }
+            if (attempt < 6) setTimeout(function () { tgDeliverOrder(orderId, attempt + 1); }, 3000);
+          }).catch(function () { if (attempt < 6) setTimeout(function () { tgDeliverOrder(orderId, attempt + 1); }, 3000); });
+      }
 
       function bulkFiltered() {
         const f = state.ui.bulkFilter || "ALL";
@@ -3213,7 +3235,8 @@
           '</select><button type="button" class="btn btn-primary btn-sm" id="bulkSetCat">📂 انقل المحدد للقسم</button></div>' +
           '<div class="form-row-2"><input type="number" min="0" id="bulkPrice" class="input-field" placeholder="السعر بالنجوم" /><button type="button" class="btn btn-primary btn-sm" id="bulkSetPrice">⭐ حدد السعر للمحدد</button></div>' +
           '<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-success btn-sm" id="bulkShow">👁️ إظهار</button><button type="button" class="btn btn-secondary btn-sm" id="bulkHide">🙈 إخفاء</button><button type="button" class="btn btn-danger btn-sm" id="bulkDelete">🗑️ حذف المحدد</button></div>' +
-          '<div style="margin-top:8px;border-top:1px solid rgba(255,255,255,.08);padding-top:8px;"><label class="field-label">💲 السعر الافتراضي للمنتجات المستوردة من القناة (⭐)</label><div style="display:flex;gap:6px;"><input type="number" min="0" id="bulkImportPrice" class="input-field" value="' + (state.storeSettings.importPrice === undefined ? 20 : Number(state.storeSettings.importPrice)) + '" /><button type="button" class="btn btn-warning btn-sm" id="bulkSaveImportPrice">حفظ</button></div></div>' +
+          '<div style="margin-top:8px;border-top:1px solid rgba(255,255,255,.08);padding-top:8px;"><label class="field-label">💲 السعر الافتراضي للمنتجات المستوردة من القناة (⭐)</label><div style="display:flex;gap:6px;"><input type="number" min="0" id="bulkImportPrice" class="input-field" value="' + (state.storeSettings.importPrice === undefined ? 20 : Number(state.storeSettings.importPrice)) + '" /><button type="button" class="btn btn-warning btn-sm" id="bulkSaveImportPrice">حفظ</button></div>' +
+          '<label class="field-label" style="margin-top:8px;">🤖 رابط البوت (Worker) مثل https://lolo-store-bot1.xxx.workers.dev</label><input type="text" dir="ltr" id="bulkWorkerUrl" class="input-field" value="' + escapeHtml(String(state.storeSettings.workerUrl || "")) + '" /></div>' +
           "</div>"
         );
       }
@@ -3280,7 +3303,8 @@
         });
         document.getElementById("bulkSaveImportPrice").addEventListener("click", function () {
           state.storeSettings.importPrice = Math.max(0, Math.floor(Number(document.getElementById("bulkImportPrice").value) || 0));
-          saveState(); showToast("تم حفظ السعر الافتراضي", "success");
+          state.storeSettings.workerUrl = String(document.getElementById("bulkWorkerUrl").value || "").trim();
+          saveState(); showToast("تم الحفظ", "success");
         });
       }
 
@@ -5099,6 +5123,7 @@
             showToast("تم الدفع بالنجوم وإصدار الفاتورة " + invoiceId + " ⭐", "success");
             renderCurrentView();
             openSingleInvoiceModal(createdOrder);
+            if (createdOrder.hasTg) setTimeout(function () { tgDeliverOrder(createdOrder.id); }, 1500);
           });
         }
       }
