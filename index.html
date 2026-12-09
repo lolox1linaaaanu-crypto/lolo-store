@@ -1224,7 +1224,55 @@
         display: none !important;
       }
     }
-  </style>
+  
+    /* ===== UI LAYOUT PRESETS (أشكال الواجهة) ===== */
+    body.ly-cat-circle .categories-grid { grid-template-columns: repeat(3, 1fr); gap: 14px 6px; }
+    body.ly-cat-circle .category-card { background: none; border: none; align-items: center; text-align: center; overflow: visible; }
+    body.ly-cat-circle .category-media { width: 84px; height: 84px; border-radius: 50%; border: 2px solid var(--accent-secondary); box-shadow: var(--shadow-glow); }
+    body.ly-cat-circle .category-body { padding: 6px 2px; align-items: center; }
+    body.ly-cat-circle .category-meta { flex-direction: column; align-items: center; font-size: 9px; gap: 2px; }
+    body.ly-cat-circle .category-meta > span:first-child { display: none; }
+    body.ly-cat-square .categories-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    body.ly-cat-square .category-card { border-radius: 8px; }
+    body.ly-cat-square .category-media { height: auto; aspect-ratio: 1 / 1; }
+    body.ly-cat-square .category-meta > span:first-child { display: none; }
+    body.ly-cat-list .categories-grid { grid-template-columns: 1fr; gap: 8px; }
+    body.ly-cat-list .category-card { flex-direction: row; align-items: center; }
+    body.ly-cat-list .category-media { width: 74px; height: 74px; flex: none; }
+    body.ly-cat-chips .categories-grid { display: flex; overflow-x: auto; gap: 8px; padding-bottom: 6px; }
+    body.ly-cat-chips .category-card { flex: none; flex-direction: row; align-items: center; border-radius: 999px; padding: 4px 14px 4px 6px; gap: 8px; }
+    body.ly-cat-chips .category-media { width: 36px; height: 36px; border-radius: 50%; font-size: 18px; }
+    body.ly-cat-chips .category-body { padding: 0; }
+    body.ly-cat-chips .category-meta { display: none; }
+    body.ly-prod-grid3 .products-grid { grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    body.ly-prod-grid3 .product-desc { display: none; }
+    body.ly-prod-grid3 .product-title { font-size: 11px; }
+    body.ly-prod-list .products-grid { grid-template-columns: 1fr; gap: 8px; }
+    body.ly-prod-list .product-card { flex-direction: row; }
+    body.ly-prod-list .product-media { width: 116px; min-height: 116px; height: auto; flex: none; }
+    body.ly-prod-big .products-grid { grid-template-columns: 1fr; gap: 14px; }
+    body.ly-prod-big .product-media { height: 240px; }
+    body.ly-rad-sharp .category-card, body.ly-rad-sharp .product-card, body.ly-rad-sharp .glass-card, body.ly-rad-sharp .hero-card,
+    body.ly-rad-sharp .btn, body.ly-rad-sharp .stat-mini, body.ly-rad-sharp .list-record, body.ly-rad-sharp .menu-tile,
+    body.ly-rad-sharp .input-field, body.ly-rad-sharp .select-field, body.ly-rad-sharp .search-box { border-radius: 4px; }
+    body.ly-rad-round .category-card, body.ly-rad-round .product-card, body.ly-rad-round .glass-card, body.ly-rad-round .hero-card,
+    body.ly-rad-round .stat-mini, body.ly-rad-round .list-record { border-radius: 26px; }
+    body.ly-rad-pill .category-card:not(.x), body.ly-rad-pill .product-card, body.ly-rad-pill .glass-card, body.ly-rad-pill .hero-card { border-radius: 30px; }
+    body.ly-rad-pill .btn, body.ly-rad-pill .menu-tile, body.ly-rad-pill .input-field, body.ly-rad-pill .select-field, body.ly-rad-pill .search-box { border-radius: 999px; }
+    body.ly-den-compact .glass-card, body.ly-den-compact .hero-card { padding: 10px; }
+    body.ly-den-compact .product-body, body.ly-den-compact .category-body { padding: 7px; gap: 3px; }
+    body.ly-den-compact .products-grid, body.ly-den-compact .categories-grid { gap: 7px; }
+    /* hide sections (admin) */
+    body.hide-tab-store #bottomNav [data-tab="store"], body.hide-tab-tasks #bottomNav [data-tab="tasks"] { display: none; }
+    body.hide-home-stats .stats-row-3, body.hide-home-cta .cta-pair, body.hide-home-search .hero-card .search-box,
+    body.hide-home-cats #homeCatsSection, body.hide-home-budget #homeBudgetSection, body.hide-home-support #homeSupportSection,
+    body.hide-prof-themes #profThemesBtn { display: none; }
+    /* text edit mode */
+    body.lolo-textedit #mainView *:not(#loloTextEditBar):hover { outline: 1px dashed #fbbf24; outline-offset: 1px; }
+    #loloTextEditBar { position: fixed; top: 0; left: 0; right: 0; z-index: 100000; background: #b45309; color: #fff; padding: 8px 12px; font-size: 12px; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+    .budget-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; background: var(--bg-elevated); border-radius: 12px; padding: 8px 10px; margin-top: 6px; }
+    .budget-chip { background: var(--bg-elevated); border: 1px solid var(--border-accent); color: var(--text-primary); border-radius: 999px; padding: 4px 12px; font-size: 12px; cursor: pointer; }
+</style>
 </head>
 <body>
   <!-- Toast Notifications -->
@@ -1523,7 +1571,7 @@
         BUILTIN_THEMES.slice(1).forEach(function (t) {
           if (!seen[t.id]) out.push(t);
         });
-        return out;
+        return applyThemeOverrides(out);
       }
 
       function themeColors(t) {
@@ -1862,6 +1910,8 @@
           usedCoupons: [],
           ownedThemeIds: ["theme-neon"],
           activeThemeId: "theme-neon",
+          userLayoutId: "",
+          ownedLayoutIds: [],
           vipConfig: {
             vipPrice: 150,
             vipDays: 30,
@@ -4228,7 +4278,7 @@
           escapeHtml(s.browseBtnText || "تصفّح المتجر ←") +
           "</button>" +
           "</div>" +
-          "</section>" +
+          "</section>" + budgetBlockHtml() +
           '<section class="stats-row-3">' +
           '<div class="stat-mini">' +
           '<div class="stat-mini-icon">' +
@@ -4264,7 +4314,7 @@
           "</div>" +
           "</div>" +
           "</section>" +
-          '<section class="glass-card">' +
+          '<section class="glass-card" id="homeCatsSection">' +
           '<div class="section-head">' +
           '<button type="button" class="link-btn" id="homeViewAllCatsBtn">' +
           escapeHtml(s.viewAllText || "عرض الكل ←") +
@@ -4276,7 +4326,7 @@
           "</p></div>" +
           "</div>" +
           categoriesHtml +
-          "</section>"
+          "</section>" + supportCardHtml()
         );
       }
 
@@ -4354,6 +4404,7 @@
 
         let filtered = (state.products || []).filter(function (p) {
           if (p.hidden) return false;
+          if ((Number(state.ui.budget) || 0) > 0 && (Number(p.priceStars) || 0) > Number(state.ui.budget)) return false;
           if (selectedCatId !== "ALL") {
             const cat = (state.categories || []).find(function (c) {
               return c.id === selectedCatId;
@@ -4401,7 +4452,7 @@
             })
             .join("");
 
-        const limKey = selectedCatId + "|" + searchTerm + "|" + sortMode;
+        const limKey = selectedCatId + "|" + searchTerm + "|" + sortMode + "|" + (Number(state.ui.budget) || 0);
         if (state.ui.storeLimitKey !== limKey) { state.ui.storeLimitKey = limKey; state.ui.storeLimit = 24; }
         const storeLimit = Number(state.ui.storeLimit) || 24;
         const totalFiltered = filtered.length;
@@ -4511,6 +4562,7 @@
           '<section class="glass-card">' +
           '<h2 class="section-title" style="margin-bottom:4px;">المتجر</h2>' +
           '<p class="section-sub" style="margin-bottom:12px;">ابحث بين المنتجات أو تصفّح الأقسام — الدفع بالنجوم ⭐</p>' +
+          budgetBannerHtml() +
           '<div class="search-box" style="margin-bottom:10px;">' +
           "<span>🔎</span>" +
           '<input type="text" id="storeSearchInput" value="' +
@@ -5698,9 +5750,10 @@
 
         openActionModal(
           "المظاهر (" + getAllThemes().length + ")",
-          '<input type="text" id="themeSearchInput" class="input-field" placeholder="ابحث عن مظهر..." style="margin-bottom:8px;" />' +
+          themeTabsHtml("colors") + '<input type="text" id="themeSearchInput" class="input-field" placeholder="ابحث عن مظهر..." style="margin-bottom:8px;" />' +
             '<div class="themes-grid" id="themesGrid">' + cards + "</div>"
         );
+        bindThemeTabs();
 
         const search = document.getElementById("themeSearchInput");
         if (search) {
@@ -5935,6 +5988,7 @@
           '<button type="button" class="menu-tile" id="profInvoicesBtn">🧾 فواتيري</button>' +
           '<button type="button" class="menu-tile" id="profVipBtn">👑 عضويات VIP</button>' +
           '<button type="button" class="menu-tile" id="profThemesBtn">🎨 المظاهر</button>' +
+          (supportInfo().enabled ? '<button type="button" class="menu-tile" data-open-support>🛟 الدعم الفني</button>' : "") +
           '<button type="button" class="menu-tile" id="profSubsBtn">📚 اشتراكات الأقسام</button>' +
           '<button type="button" class="menu-tile" id="profTasksBtn">🎁 المهام</button>' +
           '<button type="button" class="menu-tile" id="profStoreBtn">🏪 المتجر</button>' +
@@ -6431,6 +6485,7 @@
           { id: "users", label: "👥 المستخدمون والنجوم" },
           { id: "orders", label: "🧾 الشحن والطلبات" },
           { id: "coupons", label: "🎟️ الكوبونات" },
+          { id: "customize", label: "🧰 تخصيص كامل" },
           { id: "settings", label: "⚙️ إعدادات الموقع" }
         ];
 
@@ -7001,6 +7056,8 @@
             "</div>";
         } else if (sec === "coupons") {
           bodyHtml = renderCouponsTabHtml();
+        } else if (sec === "customize") {
+          bodyHtml = renderCustomizeAdminHtml();
         } else if (sec === "settings") {
           const c = state.storeSettings.colors || {};
           bodyHtml =
@@ -7091,6 +7148,7 @@
 
       function bindOwnerAdminExtras() {
         bindBulkTool();
+        try { bindCustomizeAdmin(); } catch (_) {}
         const all = function (sel, fn) { document.querySelectorAll(sel).forEach(fn); };
         const num = function (id) { return Math.max(0, Math.floor(Number(document.getElementById(id) && document.getElementById(id).value) || 0)); };
 
@@ -8067,12 +8125,567 @@
       /* ===================================================================
          VIEW ROUTER & STARTUP
          =================================================================== */
+      /* ===================================================================
+         UI CUSTOMIZATION ADDON: layouts, theme manager, support, budget,
+         text editor, hide sections, custom CSS  (all admin-controlled)
+         =================================================================== */
+      const LAYOUT_BUILTIN = [
+        { id: "ly-classic", name: "الكلاسيكي", priceStars: 0, cfg: { cat: "card", prod: "grid2", radius: "soft", density: "cozy" } },
+        { id: "ly-circles", name: "دوائر ⭕", priceStars: 0, cfg: { cat: "circle", prod: "grid2", radius: "round", density: "cozy" } },
+        { id: "ly-squares", name: "مربعات ◼️", priceStars: 0, cfg: { cat: "square", prod: "grid3", radius: "sharp", density: "cozy" } },
+        { id: "ly-list", name: "قائمة ☰", priceStars: 0, cfg: { cat: "list", prod: "list", radius: "soft", density: "cozy" } },
+        { id: "ly-big", name: "بطاقات كبيرة", priceStars: 0, cfg: { cat: "card", prod: "big", radius: "round", density: "cozy" } },
+        { id: "ly-compact", name: "مدمج", priceStars: 0, cfg: { cat: "chips", prod: "grid3", radius: "soft", density: "compact" } },
+        { id: "ly-pills", name: "كبسولات 💊", priceStars: 0, cfg: { cat: "chips", prod: "list", radius: "pill", density: "cozy" } }
+      ];
+      const LY_OPTS = {
+        cat: [["card", "بطاقات"], ["circle", "دوائر"], ["square", "مربعات"], ["list", "قائمة"], ["chips", "أزرار أفقية"]],
+        prod: [["grid2", "شبكة 2"], ["grid3", "شبكة 3"], ["list", "قائمة"], ["big", "كبيرة"]],
+        radius: [["sharp", "حادة"], ["soft", "ناعمة"], ["round", "مدورة"], ["pill", "كبسولة"]],
+        density: [["cozy", "مريح"], ["compact", "مدمج"]]
+      };
+      const HIDE_KEYS = [
+        ["tab-store", "تبويب المتجر (الشريط السفلي)"], ["tab-tasks", "تبويب المهام (الشريط السفلي)"],
+        ["home-search", "مربع البحث في الرئيسية"], ["home-cta", "زري اكسب نجوم / تصفح المتجر"],
+        ["home-stats", "إحصائيات الرئيسية (3 مربعات)"], ["home-cats", "أقسام المتجر في الرئيسية"],
+        ["home-budget", "بطاقة الميزانية"], ["home-support", "بطاقة الدعم الفني"], ["prof-themes", "زر المظاهر في الحساب"]
+      ];
+      const DEFAULT_SUPPORT_EMAIL = "bossesclan57@gmail.com";
+      const DEFAULT_SUPPORT_MSG = "إذا واجهتك أي مشكلة في الشراء أو الدفع أو وصول المحتوى، راسلنا على الإيميل أدناه، واكتب رقم الـ Telegram ID الخاص بك مع وصف المشكلة وسنرد عليك بأقرب وقت.";
+
+      function uiS() { return (state && state.storeSettings) || {}; }
+
+      function getAllLayouts() {
+        const s = uiS(), ov = s.layoutOverrides || {};
+        const list = LAYOUT_BUILTIN.concat((s.customLayouts || []).filter(function (x) { return x && x.id && x.cfg; }));
+        return list
+          .filter(function (l) { return !(ov[l.id] && ov[l.id].deleted); })
+          .map(function (l) {
+            const o = ov[l.id] || {};
+            return Object.assign({}, l, {
+              name: o.name ? o.name : l.name,
+              priceStars: o.priceStars !== undefined ? Number(o.priceStars) || 0 : Number(l.priceStars) || 0,
+              cfg: Object.assign({}, l.cfg, o.cfg || {})
+            });
+          });
+      }
+      function activeLayout() {
+        const all = getAllLayouts();
+        let l = all.find(function (x) { return x.id === (state.userLayoutId || ""); });
+        if (!l) l = all.find(function (x) { return x.id === uiS().defaultLayoutId; });
+        return l || all[0] || LAYOUT_BUILTIN[0];
+      }
+      function applyUiCustomizations() {
+        try {
+          const b = document.body;
+          if (!b) return;
+          Array.from(b.classList).forEach(function (c) {
+            if (/^(ly-|hide-)/.test(c)) b.classList.remove(c);
+          });
+          const c = activeLayout().cfg;
+          b.classList.add("ly-cat-" + c.cat, "ly-prod-" + c.prod, "ly-rad-" + c.radius, "ly-den-" + c.density);
+          const hid = uiS().hiddenUi || {};
+          Object.keys(hid).forEach(function (k) { if (hid[k]) b.classList.add("hide-" + k); });
+          let st = document.getElementById("loloCustomCss");
+          if (!st) { st = document.createElement("style"); st.id = "loloCustomCss"; document.head.appendChild(st); }
+          const css = String(uiS().customCss || "").replace(/<\/?style[^>]*>/gi, "");
+          if (st.textContent !== css) st.textContent = css;
+          b.classList.toggle("lolo-textedit", Boolean(state.ui && state.ui.textEdit) && ownerAuthorized());
+          syncTextEditBar();
+          scheduleTextOverrides();
+        } catch (_) {}
+      }
+
+      /* ---------- theme overrides (admin edits all themes) ---------- */
+      function applyThemeOverrides(list) {
+        const ov = uiS().themeOverrides || {};
+        return list
+          .filter(function (t) { return t.id === "theme-neon" || !(ov[t.id] && ov[t.id].deleted); })
+          .map(function (t) {
+            const o = ov[t.id];
+            if (!o) return t;
+            return Object.assign({}, t, {
+              name: o.name ? o.name : t.name,
+              priceStars: o.priceStars !== undefined ? Number(o.priceStars) || 0 : t.priceStars
+            });
+          });
+      }
+      function setThemeProps(id, props) {
+        const custom = (state.themes || []).find(function (t) { return t && t.id === id && t.custom; });
+        if (custom) {
+          if (props.deleted) state.themes = state.themes.filter(function (t) { return t.id !== id; });
+          else {
+            if (props.name) custom.name = props.name;
+            if (props.priceStars !== undefined) custom.priceStars = props.priceStars;
+          }
+        } else {
+          state.storeSettings.themeOverrides = state.storeSettings.themeOverrides || {};
+          state.storeSettings.themeOverrides[id] = Object.assign({}, state.storeSettings.themeOverrides[id], props);
+        }
+      }
+
+      /* ---------- layouts modal (user side) ---------- */
+      function themeTabsHtml(active) {
+        return '<div style="display:flex;gap:6px;margin-bottom:8px;">' +
+          '<button type="button" class="btn ' + (active === "colors" ? "btn-primary" : "btn-secondary") + ' btn-sm btn-block" data-theme-tab="colors">🎨 الألوان</button>' +
+          '<button type="button" class="btn ' + (active === "layouts" ? "btn-primary" : "btn-secondary") + ' btn-sm btn-block" data-theme-tab="layouts">🧩 الأشكال</button></div>';
+      }
+      function bindThemeTabs() {
+        document.querySelectorAll("[data-theme-tab]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            if (b.getAttribute("data-theme-tab") === "layouts") openLayoutsModal(); else openThemesModal();
+          });
+        });
+      }
+      function layoutPreviewHtml(c) {
+        const bg = "background:var(--accent-secondary);opacity:.8;";
+        let cats = "";
+        if (c.cat === "list") cats = [0, 1, 2].map(function () { return '<div style="' + bg + 'height:7px;border-radius:3px;width:100%;"></div>'; }).join("");
+        else {
+          const shape = c.cat === "circle" ? "width:16px;height:16px;border-radius:50%;" : c.cat === "square" ? "width:16px;height:16px;border-radius:3px;" : c.cat === "chips" ? "width:26px;height:9px;border-radius:99px;" : "width:30%;height:16px;border-radius:5px;";
+          cats = '<div style="display:flex;gap:5px;justify-content:center;">' + [0, 1, 2].map(function () { return '<div style="' + bg + shape + '"></div>'; }).join("") + "</div>";
+        }
+        const n = c.prod === "grid3" ? 3 : c.prod === "grid2" ? 2 : 1;
+        const ph = c.prod === "big" ? 22 : c.prod === "list" ? 10 : 18;
+        const blocks = (c.prod === "list" || c.prod === "big" ? [0, 1] : [0, 1, 2, 3, 4, 5].slice(0, n * 2)).map(function () { return '<div style="background:var(--bg-elevated);border:1px solid var(--border-accent);height:' + ph + 'px;border-radius:' + (c.radius === "sharp" ? 2 : c.radius === "soft" ? 5 : 9) + 'px;"></div>'; }).join("");
+        return '<div style="background:var(--bg-primary);border-radius:8px;padding:6px;margin:6px 0;display:flex;flex-direction:column;gap:5px;">' + cats +
+          '<div style="display:grid;grid-template-columns:repeat(' + n + ',1fr);gap:4px;">' + blocks + "</div></div>";
+      }
+      function openLayoutsModal() {
+        const isOwner = ownerAuthorized();
+        const cur = activeLayout();
+        const cards = getAllLayouts().map(function (l) {
+          const price = Number(l.priceStars) || 0;
+          const owned = price === 0 || (state.ownedLayoutIds || []).indexOf(l.id) !== -1;
+          const active = cur.id === l.id;
+          return '<div class="list-record"><div style="display:flex;justify-content:space-between;align-items:center;gap:4px;"><strong style="font-size:12px;">' +
+            escapeHtml(l.name) + '</strong><span class="badge badge-star">' + (price === 0 ? "مجاني" : price + " ⭐") + "</span></div>" +
+            layoutPreviewHtml(l.cfg) +
+            '<button type="button" class="btn ' + (active ? "btn-secondary" : "btn-primary") + ' btn-sm btn-block" data-apply-layout="' + escapeHtml(l.id) + '">' +
+            (active ? "الحالي ✓" : owned ? "تفعيل" : "شراء (" + price + " ⭐)") + "</button>" +
+            (isOwner ? '<button type="button" class="btn btn-warning btn-sm btn-block" style="margin-top:4px;" data-layout-to-store="' + escapeHtml(l.id) + '">🌐 اجعله افتراضي المتجر</button>' : "") +
+            "</div>";
+        }).join("");
+        openActionModal("أشكال الواجهة (" + getAllLayouts().length + ")",
+          themeTabsHtml("layouts") +
+          '<div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">غيّر شكل الأقسام والمنتجات والزوايا في التطبيق كله.</div>' +
+          '<button type="button" class="btn btn-secondary btn-sm btn-block" style="margin-bottom:8px;" data-apply-layout="">↩️ استخدم الشكل الافتراضي للمتجر</button>' +
+          '<div class="themes-grid">' + cards + "</div>");
+        bindThemeTabs();
+        document.querySelectorAll("[data-apply-layout]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            const id = btn.getAttribute("data-apply-layout");
+            if (id === "") { state.userLayoutId = ""; saveState(); applyUiCustomizations(); closeActionModal(); showToast("رجع الشكل الافتراضي", "success"); renderCurrentView(); return; }
+            const l = getAllLayouts().find(function (x) { return x.id === id; });
+            if (!l) return;
+            const cost = Number(l.priceStars) || 0;
+            state.ownedLayoutIds = state.ownedLayoutIds || [];
+            if (cost > 0 && state.ownedLayoutIds.indexOf(id) === -1) {
+              if ((Number(state.currentUser.stars) || 0) < cost) { showToast("رصيد نجومك غير كافٍ", "error"); return; }
+              state.currentUser.stars = Number(state.currentUser.stars) - cost;
+              state.starsStats.used = (Number(state.starsStats.used) || 0) + cost;
+              recordSale("شكل: " + l.name, cost, "theme");
+              state.ownedLayoutIds.push(id);
+            }
+            state.userLayoutId = id;
+            saveState(); applyUiCustomizations(); closeActionModal();
+            showToast("تم تطبيق الشكل «" + l.name + "»", "success");
+            renderCurrentView();
+          });
+        });
+        document.querySelectorAll("[data-layout-to-store]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            if (!requireOwner()) return;
+            state.storeSettings.defaultLayoutId = btn.getAttribute("data-layout-to-store");
+            state.userLayoutId = "";
+            saveState(); applyUiCustomizations(); closeActionModal();
+            showToast("صار هذا الشكل الافتراضي للجميع", "success");
+            renderCurrentView();
+          });
+        });
+      }
+
+      /* ---------- support ---------- */
+      function supportInfo() {
+        const s = uiS();
+        return {
+          enabled: s.supportEnabled !== false,
+          title: s.supportTitle || "🛟 الدعم الفني",
+          email: String(s.supportEmail || DEFAULT_SUPPORT_EMAIL).trim(),
+          message: s.supportMessage || DEFAULT_SUPPORT_MSG
+        };
+      }
+      function openSupportModal() {
+        const si = supportInfo();
+        openActionModal(si.title,
+          '<div style="font-size:13px;line-height:1.9;white-space:pre-wrap;margin-bottom:12px;">' + escapeHtml(si.message) + "</div>" +
+          '<div class="list-record" style="text-align:center;"><div style="font-size:11px;color:var(--text-muted);margin-bottom:4px;">البريد الإلكتروني للدعم</div>' +
+          '<div dir="ltr" style="font-weight:800;font-size:14px;word-break:break-all;">' + escapeHtml(si.email) + "</div></div>" +
+          '<div style="display:flex;gap:8px;margin-top:10px;"><button type="button" class="btn btn-secondary btn-block" id="supCopyBtn">📋 نسخ الإيميل</button>' +
+          '<a class="btn btn-primary btn-block" style="text-align:center;text-decoration:none;" href="mailto:' + escapeHtml(si.email) + '">✉️ مراسلة</a></div>');
+        const cp = document.getElementById("supCopyBtn");
+        if (cp) cp.addEventListener("click", function () {
+          const done = function () { showToast("تم نسخ الإيميل", "success"); };
+          try { navigator.clipboard.writeText(si.email).then(done, function () { showToast(si.email, "success"); }); } catch (_) { showToast(si.email, "success"); }
+        });
+      }
+      function supportCardHtml() {
+        const si = supportInfo();
+        if (!si.enabled) return "";
+        return '<section class="glass-card" id="homeSupportSection" style="text-align:center;"><button type="button" class="btn btn-secondary btn-block" data-open-support>' + escapeHtml(si.title) + "</button></section>";
+      }
+
+      /* ---------- budget ---------- */
+      function budgetChips() {
+        const raw = String(uiS().budgetChips || "20,50,100,250,500");
+        const a = raw.split(/[,،\s]+/).map(Number).filter(function (n) { return n > 0; });
+        return a.length ? a : [20, 50, 100, 250, 500];
+      }
+      function productsWithinBudget(b) {
+        return (state.products || []).filter(function (p) {
+          if (!p || p.hidden) return false;
+          if ((!p.plan || p.plan === "ONCE") && (Number(p.stock) || 0) <= 0) return false;
+          return (Number(p.priceStars) || 0) <= b;
+        });
+      }
+      function budgetBlockHtml() {
+        const s = uiS();
+        if (s.budgetEnabled === false) return "";
+        const b = Number(state.ui && state.ui.budget) || 0;
+        let res = "";
+        if (b > 0) {
+          const all = productsWithinBudget(b).sort(function (x, y) { return (Number(y.priceStars) || 0) - (Number(x.priceStars) || 0); });
+          res = '<div style="font-size:12px;margin:10px 0 4px;">لقينا <strong>' + all.length + '</strong> منتج ضمن ميزانيتك (' + b + ' ⭐)</div>' +
+            all.slice(0, 6).map(function (p) {
+              return '<div class="budget-row" data-budget-open="' + escapeHtml(p.id) + '" style="cursor:pointer;"><span style="font-size:12px;font-weight:700;">' + escapeHtml(p.name) +
+                '</span><span class="badge badge-star">' + (Number(p.priceStars) || 0) + " ⭐</span></div>";
+            }).join("") +
+            (all.length > 6 ? '<button type="button" class="btn btn-primary btn-sm btn-block" style="margin-top:8px;" data-budget-all>عرض الكل (' + all.length + ') في المتجر ←</button>' : "") +
+            '<button type="button" class="btn btn-secondary btn-sm btn-block" style="margin-top:6px;" data-budget-clear>مسح الميزانية</button>';
+        }
+        return '<section class="glass-card" id="homeBudgetSection"><h2 class="section-title">' + escapeHtml(s.budgetTitle || "💰 حدد ميزانيتك") +
+          '</h2><p class="section-sub" style="margin-bottom:8px;">' + escapeHtml(s.budgetSub || "اكتب كم نجمة تبغى تصرف ونعرض لك المنتجات اللي تناسبك") + "</p>" +
+          '<div class="search-box"><button type="button" class="btn btn-primary btn-sm" data-budget-go>اعرض</button>' +
+          '<input type="number" min="1" inputmode="numeric" id="budgetInput" value="' + (b || "") + '" placeholder="مثال: 100" /><span>⭐</span></div>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">' +
+          budgetChips().map(function (n) { return '<button type="button" class="budget-chip" data-budget-set="' + n + '">' + n + " ⭐</button>"; }).join("") +
+          '<button type="button" class="budget-chip" data-budget-set="' + (Number(state.currentUser && state.currentUser.stars) || 0) + '">رصيدي كامل</button></div>' +
+          res + "</section>";
+      }
+      function budgetBannerHtml() {
+        const b = Number(state.ui && state.ui.budget) || 0;
+        if (!(b > 0)) return "";
+        return '<div class="budget-row" style="margin:0 0 10px;"><span style="font-size:12px;">💰 المنتجات ضمن ميزانيتك: حتى <strong>' + b + ' ⭐</strong></span>' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-budget-clear>إلغاء</button></div>';
+      }
+      function setBudget(v, goStore) {
+        v = Math.max(0, Math.floor(Number(v) || 0));
+        state.ui = state.ui || {};
+        state.ui.budget = v;
+        if (goStore) { state.ui.storeSearch = ""; state.activeTab = "store"; }
+        saveState();
+        renderCurrentView();
+      }
+
+      /* ---------- text editor ---------- */
+      const _txtOrig = new WeakMap();
+      let _txtTimer = null, _txtObs = null;
+      function scheduleTextOverrides() {
+        if (_txtTimer) return;
+        _txtTimer = setTimeout(function () { _txtTimer = null; runTextOverrides(); }, 120);
+      }
+      function runTextOverrides() {
+        try {
+          const ov = uiS().textOverrides || {};
+          const body = document.body;
+          if (!body) return;
+          if (_txtObs) _txtObs.disconnect();
+          const w = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, null);
+          const nodes = [];
+          let n;
+          while ((n = w.nextNode())) nodes.push(n);
+          nodes.forEach(function (t) {
+            const p = t.parentElement;
+            if (!p || /^(SCRIPT|STYLE|TEXTAREA|NOSCRIPT)$/.test(p.tagName)) return;
+            if (p.closest(".admin-panel,#loloPromptOv,#loloTextEditBar")) return;
+            const cur = t.nodeValue;
+            const key = _txtOrig.get(t) || cur.trim();
+            if (!key) return;
+            const target = ov[key];
+            if (target !== undefined && target !== "") {
+              if (cur.trim() !== target) {
+                _txtOrig.set(t, key);
+                t.nodeValue = cur.replace(cur.trim(), target);
+              }
+            } else if (_txtOrig.has(t)) {
+              t.nodeValue = cur.replace(cur.trim(), _txtOrig.get(t));
+              _txtOrig.delete(t);
+            }
+          });
+          document.querySelectorAll("input[placeholder],textarea[placeholder]").forEach(function (el) {
+            if (el.closest(".admin-panel")) return;
+            const key = el.getAttribute("data-orig-ph") || el.getAttribute("placeholder");
+            const target = ov[key];
+            if (target !== undefined && target !== "") { el.setAttribute("data-orig-ph", key); if (el.getAttribute("placeholder") !== target) el.setAttribute("placeholder", target); }
+            else if (el.hasAttribute("data-orig-ph")) { el.setAttribute("placeholder", el.getAttribute("data-orig-ph")); el.removeAttribute("data-orig-ph"); }
+          });
+        } catch (_) {}
+        try { if (_txtObs) _txtObs.observe(document.body, { childList: true, subtree: true, characterData: true }); } catch (_) {}
+      }
+      function appPrompt(title, value, onSave, onReset) {
+        const old = document.getElementById("loloPromptOv");
+        if (old) old.remove();
+        const ov = document.createElement("div");
+        ov.id = "loloPromptOv";
+        ov.style.cssText = "position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;padding:20px;";
+        ov.innerHTML = '<div style="background:var(--bg-card,#180d24);border:1px solid var(--accent-primary,#d91b7e);border-radius:16px;padding:16px;max-width:340px;width:100%;color:var(--text-primary,#fff);">' +
+          '<div style="font-size:13px;margin-bottom:8px;"></div><textarea class="textarea-field" rows="3" data-v></textarea>' +
+          '<div style="display:flex;gap:6px;margin-top:10px;"><button type="button" class="btn btn-success btn-block" data-ok>حفظ</button>' +
+          (onReset ? '<button type="button" class="btn btn-secondary btn-block" data-rs>الأصل</button>' : "") +
+          '<button type="button" class="btn btn-secondary btn-block" data-no>إلغاء</button></div></div>';
+        ov.firstChild.firstChild.textContent = title;
+        ov.querySelector("[data-v]").value = value;
+        document.body.appendChild(ov);
+        ov.querySelector("[data-ok]").addEventListener("click", function () { const v = ov.querySelector("[data-v]").value.trim(); ov.remove(); onSave(v); });
+        ov.querySelector("[data-no]").addEventListener("click", function () { ov.remove(); });
+        const rs = ov.querySelector("[data-rs]");
+        if (rs) rs.addEventListener("click", function () { ov.remove(); onReset(); });
+      }
+      function syncTextEditBar() {
+        const on = Boolean(state.ui && state.ui.textEdit) && ownerAuthorized();
+        let bar = document.getElementById("loloTextEditBar");
+        if (on && !bar) {
+          bar = document.createElement("div");
+          bar.id = "loloTextEditBar";
+          bar.innerHTML = '<span>✏️ وضع تعديل النصوص: اضغط على أي نص لتعديله</span><button type="button" class="btn btn-secondary btn-sm" data-te-end>إنهاء</button>';
+          document.body.appendChild(bar);
+        } else if (!on && bar) bar.remove();
+      }
+      function findEditableTextNode(el) {
+        for (let i = 0; i < 5 && el && el !== document.body; i++) {
+          for (let j = 0; j < el.childNodes.length; j++) {
+            const n = el.childNodes[j];
+            if (n.nodeType === 3 && n.nodeValue.trim().length > 0) return n;
+          }
+          el = el.parentElement;
+        }
+        return null;
+      }
+      function saveTextOverride(orig, val) {
+        state.storeSettings.textOverrides = state.storeSettings.textOverrides || {};
+        if (val && val !== orig) state.storeSettings.textOverrides[orig] = val;
+        else delete state.storeSettings.textOverrides[orig];
+        saveState();
+        renderCurrentView();
+        scheduleTextOverrides();
+      }
+
+      /* ---------- global delegated handlers ---------- */
+      document.addEventListener("click", function (e) {
+        const t = e.target;
+        if (!t || !t.closest) return;
+        if (state && state.ui && state.ui.textEdit && ownerAuthorized()) {
+          if (t.closest("[data-te-end]")) { state.ui.textEdit = false; applyUiCustomizations(); renderCurrentView(); return; }
+          if (!t.closest("#loloTextEditBar,#loloPromptOv,#loloConfirmOv,#bottomNav,.admin-panel,#actionModal")) {
+            const node = findEditableTextNode(t);
+            if (node) {
+              e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+              const orig = _txtOrig.get(node) || node.nodeValue.trim();
+              const hasOv = Boolean((uiS().textOverrides || {})[orig]);
+              appPrompt("عدّل النص (يتغير للجميع):", node.nodeValue.trim(), function (v) { saveTextOverride(orig, v); }, hasOv ? function () { saveTextOverride(orig, ""); } : null);
+              return;
+            }
+          }
+        }
+        let b;
+        if (t.closest("[data-open-support]")) { openSupportModal(); return; }
+        if ((b = t.closest("[data-budget-go]"))) { const i = document.getElementById("budgetInput"); setBudget(i ? i.value : 0, false); return; }
+        if ((b = t.closest("[data-budget-set]"))) { setBudget(b.getAttribute("data-budget-set"), false); return; }
+        if (t.closest("[data-budget-clear]")) { setBudget(0, false); return; }
+        if (t.closest("[data-budget-all]")) { state.ui.storeSearch = ""; state.ui.storeCategoryFilter = "ALL"; setBudget(state.ui.budget, true); return; }
+        if ((b = t.closest("[data-budget-open]"))) {
+          const p = (state.products || []).find(function (x) { return x.id === b.getAttribute("data-budget-open"); });
+          if (p) { state.ui.storeSearch = p.name; state.ui.storeCategoryFilter = "ALL"; state.activeTab = "store"; saveState(); renderCurrentView(); }
+        }
+      }, true);
+      document.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" && e.target && e.target.id === "budgetInput") { setBudget(e.target.value, false); }
+      });
+      (function initTextObserver() {
+        const start = function () {
+          try {
+            _txtObs = new MutationObserver(function () { scheduleTextOverrides(); });
+            _txtObs.observe(document.body, { childList: true, subtree: true, characterData: true });
+          } catch (_) {}
+        };
+        if (document.body) start(); else document.addEventListener("DOMContentLoaded", start);
+      })();
+
+      /* ---------- admin: full customization section ---------- */
+      function renderCustomizeAdminHtml() {
+        const s = uiS();
+        const si = supportInfo();
+        const hid = s.hiddenUi || {};
+        const ovs = s.textOverrides || {};
+        const sel = function (name, opts, cur) {
+          return '<select class="select-field" data-ly-f="' + name + '">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>";
+        };
+        const box = function (title, inner) {
+          return '<div style="border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:10px;margin:10px 0;display:grid;gap:8px;"><strong style="color:var(--admin-orange-bright);">' + title + "</strong>" + inner + "</div>";
+        };
+        const newLy = '<div class="form-row-2"><div><label class="field-label">اسم الشكل</label><input id="cuNewLyName" class="input-field" placeholder="مثال: ناعم" /></div><div><label class="field-label">السعر ⭐ (0 = مجاني)</label><input id="cuNewLyPrice" type="number" min="0" class="input-field" value="0" /></div></div>' +
+          '<div class="form-row-2" id="cuNewLyCfg">' + sel("cat", LY_OPTS.cat, "card") + sel("prod", LY_OPTS.prod, "grid2") + sel("radius", LY_OPTS.radius, "soft") + sel("density", LY_OPTS.density, "cozy") + "</div>" +
+          '<button type="button" class="btn btn-success btn-sm" id="cuAddLayoutBtn">+ إضافة شكل جديد</button>';
+        return (
+          '<strong style="font-size:14px;color:var(--admin-orange-bright);">🧰 تحكم كامل: عدّل أي شي بدون ما تلمس الكود (يتحدث للجميع)</strong>' +
+          box("✏️ تعديل أي نص في التطبيق",
+            '<div style="font-size:11px;color:var(--text-muted);">اضغط «تشغيل»، ثم تنقّل في التطبيق واضغط على أي نص لتغييره. (الأزرار السفلية تشتغل عادي.)</div>' +
+            '<button type="button" class="btn ' + (state.ui && state.ui.textEdit ? "btn-danger" : "btn-primary") + ' btn-block" id="cuTextEditToggle">' + (state.ui && state.ui.textEdit ? "إيقاف وضع التعديل" : "✏️ تشغيل وضع تعديل النصوص") + "</button>" +
+            '<div style="font-size:11px;color:var(--text-muted);">النصوص المعدلة حالياً: ' + Object.keys(ovs).length + "</div>" +
+            '<div id="cuOvList">' + Object.keys(ovs).slice(0, 40).map(function (k) {
+              return '<div class="list-record" style="display:flex;justify-content:space-between;gap:6px;align-items:center;"><span style="font-size:11px;">' + escapeHtml(k) + " ← " + escapeHtml(ovs[k]) + '</span><button type="button" class="btn btn-danger btn-sm" data-cu-ov-del="' + escapeHtml(k) + '">✕</button></div>';
+            }).join("") + "</div>") +
+          box("🎨 إدارة كل المظاهر (الألوان)",
+            '<div style="font-size:11px;color:var(--text-muted);">غيّر الاسم أو السعر أو اجعله مجاني أو احذفه (حتى المظاهر القديمة).</div>' +
+            '<input type="text" id="cuThemeQ" class="input-field" placeholder="ابحث عن مظهر..." /><div id="cuThemeList"></div>') +
+          box("🧩 إدارة أشكال الواجهة",
+            '<div id="cuLayoutList"></div><div style="border-top:1px solid rgba(255,255,255,.1);padding-top:8px;display:grid;gap:8px;"><strong style="font-size:12px;">➕ شكل جديد</strong>' + newLy + "</div>") +
+          box("🛟 الدعم الفني",
+            '<label class="checkbox-row"><input type="checkbox" id="cuSupEnabled" ' + (si.enabled ? "checked" : "") + " /> إظهار زر الدعم الفني</label>" +
+            '<label class="field-label">عنوان الزر</label><input id="cuSupTitle" class="input-field" value="' + escapeHtml(si.title) + '" />' +
+            '<label class="field-label">الإيميل</label><input id="cuSupEmail" dir="ltr" class="input-field" value="' + escapeHtml(si.email) + '" />' +
+            '<label class="field-label">الرسالة التوضيحية</label><textarea id="cuSupMsg" class="textarea-field" rows="4">' + escapeHtml(si.message) + "</textarea>" +
+            '<button type="button" class="btn btn-success btn-sm" id="cuSupSave">حفظ الدعم الفني</button>') +
+          box("💰 ميزانية الزبون (الرئيسية)",
+            '<label class="checkbox-row"><input type="checkbox" id="cuBudEnabled" ' + (s.budgetEnabled !== false ? "checked" : "") + " /> تفعيل بطاقة الميزانية</label>" +
+            '<label class="field-label">العنوان</label><input id="cuBudTitle" class="input-field" value="' + escapeHtml(s.budgetTitle || "💰 حدد ميزانيتك") + '" />' +
+            '<label class="field-label">الوصف</label><input id="cuBudSub" class="input-field" value="' + escapeHtml(s.budgetSub || "اكتب كم نجمة تبغى تصرف ونعرض لك المنتجات اللي تناسبك") + '" />' +
+            '<label class="field-label">أزرار سريعة (أرقام مفصولة بفاصلة)</label><input id="cuBudChips" dir="ltr" class="input-field" value="' + escapeHtml(s.budgetChips || "20,50,100,250,500") + '" />' +
+            '<button type="button" class="btn btn-success btn-sm" id="cuBudSave">حفظ الميزانية</button>') +
+          box("👁️ إظهار / إخفاء عناصر",
+            HIDE_KEYS.map(function (k) { return '<label class="checkbox-row"><input type="checkbox" data-cu-hide="' + k[0] + '" ' + (hid[k[0]] ? "checked" : "") + " /> إخفاء: " + k[1] + "</label>"; }).join("") +
+            '<button type="button" class="btn btn-success btn-sm" id="cuHideSave">حفظ</button>') +
+          box("🧪 CSS مخصص (للمتقدمين)",
+            '<div style="font-size:11px;color:var(--text-muted);">أي تنسيق تكتبه هنا يطبق على التطبيق كله.</div>' +
+            '<textarea id="cuCss" dir="ltr" class="textarea-field" rows="5" placeholder=".btn{letter-spacing:1px}">' + escapeHtml(s.customCss || "") + "</textarea>" +
+            '<button type="button" class="btn btn-success btn-sm" id="cuCssSave">حفظ CSS</button>')
+        );
+      }
+      function bindCustomizeAdmin() {
+        if (!document.getElementById("cuTextEditToggle")) return;
+        const done = function (msg) { saveState(); applyUiCustomizations(); showToast(msg || "تم الحفظ وتحديثه للجميع", "success"); renderCurrentView(); };
+        const val = function (id) { const e = document.getElementById(id); return e ? e.value : ""; };
+        const on = function (id, fn) { const e = document.getElementById(id); if (e) e.addEventListener("click", function () { if (requireOwner()) fn(); }); };
+
+        on("cuTextEditToggle", function () { state.ui.textEdit = !state.ui.textEdit; applyUiCustomizations(); renderCurrentView(); });
+        document.querySelectorAll("[data-cu-ov-del]").forEach(function (b) {
+          b.addEventListener("click", function () { if (!requireOwner()) return; delete state.storeSettings.textOverrides[b.getAttribute("data-cu-ov-del")]; done("تم الاسترجاع"); });
+        });
+        on("cuSupSave", function () {
+          const s = state.storeSettings;
+          s.supportEnabled = document.getElementById("cuSupEnabled").checked;
+          s.supportTitle = val("cuSupTitle").trim(); s.supportEmail = val("cuSupEmail").trim(); s.supportMessage = val("cuSupMsg").trim();
+          done();
+        });
+        on("cuBudSave", function () {
+          const s = state.storeSettings;
+          s.budgetEnabled = document.getElementById("cuBudEnabled").checked;
+          s.budgetTitle = val("cuBudTitle").trim(); s.budgetSub = val("cuBudSub").trim(); s.budgetChips = val("cuBudChips").trim();
+          done();
+        });
+        on("cuHideSave", function () {
+          const h = {};
+          document.querySelectorAll("[data-cu-hide]").forEach(function (c) { if (c.checked) h[c.getAttribute("data-cu-hide")] = true; });
+          state.storeSettings.hiddenUi = h; done();
+        });
+        on("cuCssSave", function () { state.storeSettings.customCss = val("cuCss"); done(); });
+
+        /* themes manager */
+        const renderThemes = function () {
+          const q = val("cuThemeQ").trim().toLowerCase();
+          const list = getAllThemes().filter(function (t) { return !q || String(t.name).toLowerCase().indexOf(q) !== -1; });
+          const box = document.getElementById("cuThemeList");
+          if (!box) return;
+          box.innerHTML = '<div style="font-size:11px;color:var(--text-muted);margin:4px 0;">' + list.length + " مظهر" + (list.length > 12 ? " (أول 12 — استخدم البحث)" : "") + "</div>" +
+            list.slice(0, 12).map(function (t) {
+              return '<div class="list-record" data-cu-trow="' + escapeHtml(t.id) + '"><div class="form-row-2"><input class="input-field" data-f="name" value="' + escapeHtml(t.name) + '" /><input class="input-field" type="number" min="0" data-f="price" value="' + (Number(t.priceStars) || 0) + '" /></div>' +
+                themeSwatchHtml(t) +
+                '<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-success btn-sm" data-cu-tsave="' + escapeHtml(t.id) + '">حفظ</button>' +
+                '<button type="button" class="btn btn-secondary btn-sm" data-cu-tfree="' + escapeHtml(t.id) + '">مجاني</button>' +
+                (t.id !== "theme-neon" ? '<button type="button" class="btn btn-danger btn-sm" data-cu-tdel="' + escapeHtml(t.id) + '">حذف</button>' : "") + "</div></div>";
+            }).join("");
+        };
+        const q = document.getElementById("cuThemeQ");
+        if (q) q.addEventListener("input", renderThemes);
+        const tl = document.getElementById("cuThemeList");
+        if (tl) tl.addEventListener("click", function (e) {
+          const b = e.target.closest("button"); if (!b || !requireOwner()) return;
+          const rowOf = function (id) { return tl.querySelector('[data-cu-trow="' + id.replace(/"/g, "") + '"]'); };
+          let id;
+          if ((id = b.getAttribute("data-cu-tsave"))) {
+            const r = rowOf(id);
+            setThemeProps(id, { name: r.querySelector('[data-f="name"]').value.trim(), priceStars: Math.max(0, Math.floor(Number(r.querySelector('[data-f="price"]').value) || 0)) });
+            saveState(); showToast("تم حفظ المظهر", "success"); renderThemes();
+          } else if ((id = b.getAttribute("data-cu-tfree"))) {
+            setThemeProps(id, { priceStars: 0 }); saveState(); showToast("صار المظهر مجاني", "success"); renderThemes();
+          } else if ((id = b.getAttribute("data-cu-tdel"))) {
+            appConfirm("حذف هذا المظهر من المتجر؟", function () { setThemeProps(id, { deleted: true }); saveState(); showToast("تم الحذف", "success"); renderThemes(); });
+          }
+        });
+        renderThemes();
+
+        /* layouts manager */
+        const renderLayouts = function () {
+          const box = document.getElementById("cuLayoutList");
+          if (!box) return;
+          const sel = function (name, opts, cur) { return '<select class="select-field" data-ly-f="' + name + '">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (o[0] === cur ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select>"; };
+          box.innerHTML = getAllLayouts().map(function (l) {
+            return '<div class="list-record" data-cu-lrow="' + escapeHtml(l.id) + '"><div class="form-row-2"><input class="input-field" data-f="name" value="' + escapeHtml(l.name) + '" /><input class="input-field" type="number" min="0" data-f="price" value="' + (Number(l.priceStars) || 0) + '" /></div>' +
+              '<div class="form-row-2">' + sel("cat", LY_OPTS.cat, l.cfg.cat) + sel("prod", LY_OPTS.prod, l.cfg.prod) + sel("radius", LY_OPTS.radius, l.cfg.radius) + sel("density", LY_OPTS.density, l.cfg.density) + "</div>" +
+              '<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-success btn-sm" data-cu-lsave="' + escapeHtml(l.id) + '">حفظ</button>' +
+              '<button type="button" class="btn btn-warning btn-sm" data-cu-ldef="' + escapeHtml(l.id) + '">افتراضي للمتجر</button>' +
+              '<button type="button" class="btn btn-danger btn-sm" data-cu-ldel="' + escapeHtml(l.id) + '">حذف</button></div></div>';
+          }).join("");
+        };
+        const ll = document.getElementById("cuLayoutList");
+        if (ll) ll.addEventListener("click", function (e) {
+          const b = e.target.closest("button"); if (!b || !requireOwner()) return;
+          const s = state.storeSettings; s.layoutOverrides = s.layoutOverrides || {};
+          let id;
+          if ((id = b.getAttribute("data-cu-lsave"))) {
+            const r = ll.querySelector('[data-cu-lrow="' + id + '"]');
+            const cfg = {}; r.querySelectorAll("[data-ly-f]").forEach(function (x) { cfg[x.getAttribute("data-ly-f")] = x.value; });
+            s.layoutOverrides[id] = Object.assign({}, s.layoutOverrides[id], { name: r.querySelector('[data-f="name"]').value.trim(), priceStars: Math.max(0, Math.floor(Number(r.querySelector('[data-f="price"]').value) || 0)), cfg: cfg });
+            saveState(); applyUiCustomizations(); showToast("تم حفظ الشكل", "success"); renderLayouts();
+          } else if ((id = b.getAttribute("data-cu-ldef"))) {
+            s.defaultLayoutId = id; state.userLayoutId = ""; saveState(); applyUiCustomizations(); showToast("صار افتراضي للجميع", "success");
+          } else if ((id = b.getAttribute("data-cu-ldel"))) {
+            appConfirm("حذف هذا الشكل؟", function () {
+              if ((s.customLayouts || []).some(function (x) { return x.id === id; })) s.customLayouts = s.customLayouts.filter(function (x) { return x.id !== id; });
+              else s.layoutOverrides[id] = Object.assign({}, s.layoutOverrides[id], { deleted: true });
+              if (s.defaultLayoutId === id) s.defaultLayoutId = "";
+              saveState(); applyUiCustomizations(); showToast("تم الحذف", "success"); renderLayouts();
+            });
+          }
+        });
+        renderLayouts();
+        on("cuAddLayoutBtn", function () {
+          const name = val("cuNewLyName").trim();
+          if (!name) { showToast("اكتب اسم الشكل", "error"); return; }
+          const cfg = {}; document.querySelectorAll("#cuNewLyCfg [data-ly-f]").forEach(function (x) { cfg[x.getAttribute("data-ly-f")] = x.value; });
+          state.storeSettings.customLayouts = (state.storeSettings.customLayouts || []).concat([{ id: "ly-c" + Date.now(), name: name, priceStars: Math.max(0, Math.floor(Number(val("cuNewLyPrice")) || 0)), cfg: cfg }]);
+          saveState(); showToast("تمت إضافة الشكل", "success"); renderLayouts();
+          document.getElementById("cuNewLyName").value = "";
+        });
+      }
+
       function renderCurrentView() {
         try {
           if (!state) state = getDefaultState();
           expireTier();
           applyContentProtection();
           applyThemeColors();
+          applyUiCustomizations();
           syncMandatoryAnnouncementModal();
 
           const hasHandle = Boolean(state.telegramGate && state.telegramGate.enteredHandle);
