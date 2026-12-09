@@ -1764,6 +1764,7 @@
           storeSettings: {
             name: "متجر William",
             deliveryDuration: "3-5 أيام",
+            invoiceDesign: { title: "نظام الفواتير الإلكتروني", brand: "William Store", footer: "شكراً لثقتك بنا!", extraText: "", bg: "#ffffff", text: "#111827", accent: "#be185d", sectionBg: "#fce7f3", tableHead: "#f3f4f6", showChannel: true },
             subtitle: "متجرك داخل تيليجرام • الدفع بالنجوم ⭐",
             heroPill: "⚡ تجربة تسوق سريعة داخل تيليجرام",
             heroTitle: "شاهد و تدلع حياتي 💋",
@@ -3623,6 +3624,14 @@
         return it && it.plan && PLAN_LABELS[it.plan] && it.plan !== "ONCE" ? " (" + PLAN_LABELS[it.plan] + ")" : "";
       }
 
+      function getInvoiceDesign() {
+        const d = (state.storeSettings && state.storeSettings.invoiceDesign) || {};
+        return Object.assign({ title: "نظام الفواتير الإلكتروني", brand: "William Store", footer: "شكراً لثقتك بنا!", extraText: "", bg: "#ffffff", text: "#111827", accent: "#be185d", sectionBg: "#fce7f3", tableHead: "#f3f4f6", showChannel: true }, d);
+      }
+      function invoiceExtraHtml() {
+        return getInvoiceDesign().extraText.split(/\r?\n/).map(function(line) { return line.trim() ? '<div class="invoice-admin-extra">' + escapeHtml(line.trim()) + '</div>' : ''; }).join("");
+      }
+
       function invoiceModel(order) {
         const items = Array.isArray(order.items) && order.items.length > 0
           ? order.items
@@ -3647,6 +3656,7 @@
           }
         } catch (_) {}
         const m = invoiceModel(order);
+        const invDesign = getInvoiceDesign();
         const W = 1240, H = 1754, M = 72;
         const FONT = '"Tajawal","Segoe UI",Tahoma,Arial,sans-serif';
         const pages = [];
@@ -3655,7 +3665,7 @@
           cv = document.createElement("canvas");
           cv.width = W; cv.height = H;
           ctx = cv.getContext("2d");
-          ctx.fillStyle = "#ffffff";
+          ctx.fillStyle = invDesign.bg;
           ctx.fillRect(0, 0, W, H);
           ctx.textBaseline = "alphabetic";
           pages.push(cv);
@@ -3665,7 +3675,7 @@
         function txt(str, x, yy, o) {
           o = o || {};
           ctx.font = (o.weight || "500") + " " + (o.size || 28) + "px " + FONT;
-          ctx.fillStyle = o.color || "#111111";
+          ctx.fillStyle = o.color || invDesign.text;
           ctx.textAlign = o.align || "right";
           ctx.direction = o.dir || "rtl";
           ctx.fillText(String(str), x, yy);
@@ -3686,9 +3696,9 @@
         function section(title) {
           ensure(84);
           y += 6;
-          ctx.fillStyle = "#fce7f3";
+          ctx.fillStyle = invDesign.sectionBg;
           ctx.fillRect(M, y, W - 2 * M, 50);
-          txt(title, W - M - 18, y + 36, { weight: "800", size: 29, color: "#be185d" });
+          txt(title, W - M - 18, y + 36, { weight: "800", size: 29, color: invDesign.accent });
           y += 50 + 28;
         }
         function row(label, value) {
@@ -3697,12 +3707,13 @@
           y += 36;
         }
         newPage();
-        txt("🧾 نظام الفواتير الإلكتروني", W / 2, y + 36, { align: "center", weight: "900", size: 44 });
+        txt(invDesign.title, W / 2, y + 36, { align: "center", weight: "900", size: 44 });
         y += 78;
-        txt("William Store", W / 2, y, { align: "center", weight: "800", size: 34, color: "#be185d" });
+        txt(invDesign.brand, W / 2, y, { align: "center", weight: "800", size: 34, color: invDesign.accent });
         y += 18;
         ctx.fillStyle = "#e5e7eb"; ctx.fillRect(M, y, W - 2 * M, 3); y += 20;
 
+        invDesign.extraText.split(/\r?\n/).forEach(function(line) { if (line.trim()) { ensure(42); txt(line.trim(), W - M - 10, y, { size: 25, color: invDesign.text }); y += 38; } });
         section("معلومات الفاتورة");
         row("رقم الفاتورة", order.invoiceId || "LOLO-000001");
         row("تاريخ إصدار الفاتورة", order.createdAt || new Date().toLocaleString("ar-EG"));
@@ -3720,7 +3731,7 @@
         const colQty = M + 420;
         const colPrice = M + 150;
         ensure(70);
-        ctx.fillStyle = "#f3f4f6"; ctx.fillRect(M, y, W - 2 * M, 56);
+        ctx.fillStyle = invDesign.tableHead; ctx.fillRect(M, y, W - 2 * M, 56);
         txt("المنتج", colName, y + 38, { weight: "800", size: 27 });
         txt("الكمية", colQty, y + 38, { weight: "800", size: 27, align: "center" });
         txt("السعر", colPrice, y + 38, { weight: "800", size: 27, align: "center" });
@@ -3747,7 +3758,7 @@
         totalRow("المجموع الفرعي:", formatStarsAmount(m.subtotal) + " ⭐");
         totalRow("الخصم" + (order.couponCode ? " (كود " + order.couponCode + ")" : "") + ":", formatStarsAmount(m.discount) + " ⭐", { color: "#047857" });
         ctx.fillStyle = "#d1d5db"; ctx.fillRect(M, y - 6, W - 2 * M, 3); y += 8;
-        totalRow("الإجمالي النهائي:", formatStarsAmount(m.finalTotal) + " ⭐", { bold: true, big: true, color: "#b45309" });
+        totalRow("الإجمالي النهائي:", formatStarsAmount(m.finalTotal) + " ⭐", { bold: true, big: true, color: invDesign.accent });
 
         section("معلومات الدفع");
         row("طريقة الدفع", "Telegram Stars");
@@ -3761,16 +3772,18 @@
         });
         ensure(205);
         y += 8;
-        txt("شكراً لثقتك بنا! ", W / 2, y, { align: "center", weight: "800", size: 31 });
+        txt(invDesign.footer, W / 2, y, { align: "center", weight: "800", size: 31 });
         y += 48;
-        txt("William Store", W / 2, y, { align: "center", weight: "900", size: 33, color: "#be185d" });
+        txt(invDesign.brand, W / 2, y, { align: "center", weight: "900", size: 33, color: invDesign.accent });
         y += 36;
         txt("متجرك داخل تيليجرام", W / 2, y, { align: "center", size: 25, color: "#6b7280" });
         y += 50;
         ctx.fillStyle = "#e5e7eb"; ctx.fillRect(M, y - 28, W - 2 * M, 3);
-        txt("قناة المتجر:", W / 2, y + 16, { align: "center", weight: "800", size: 30 });
-        y += 56;
-        txt(STORE_CHANNEL_URL, W / 2, y + 10, { align: "center", dir: "ltr", weight: "800", size: 30, color: "#be185d" });
+        if (invDesign.showChannel) {
+          txt("قناة المتجر:", W / 2, y + 16, { align: "center", weight: "800", size: 30 });
+          y += 56;
+          txt(STORE_CHANNEL_URL, W / 2, y + 10, { align: "center", dir: "ltr", weight: "800", size: 30, color: invDesign.accent });
+        }
         return pages;
       }
 
@@ -3859,17 +3872,18 @@
 
       function printInvoiceHtml(order) {
         const m = invoiceModel(order);
+        const invDesign = getInvoiceDesign();
         const rows = m.items.map(function (it) {
           return "<tr><td>" + escapeHtml(it.name) + "</td><td>" + it.qty + "</td><td>" + formatStarsAmount(it.total) + " ⭐</td></tr>";
         }).join("");
         const html =
           '<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>فاتورة ' + escapeHtml(order.invoiceId || "") + "</title>" +
-          "<style>@page{size:A4;margin:14mm}body{font-family:Tajawal,'Segoe UI',Tahoma,sans-serif;color:#111;background:#fff;margin:0;padding:8px;line-height:1.7}" +
-          "h1{text-align:center;margin:0}h2{text-align:center;color:#be185d;margin:2px 0 10px}.t{background:#fce7f3;color:#be185d;font-weight:800;padding:6px 10px;margin-top:14px}" +
-          "table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border:1px solid #d1d5db;padding:6px 8px;text-align:right}th{background:#f3f4f6}" +
-          ".tot{display:flex;justify-content:space-between;padding:3px 6px}.fin{font-weight:900;font-size:1.2em;color:#b45309;border-top:2px solid #d1d5db;margin-top:4px;padding-top:6px}" +
+          "<style>@page{size:A4;margin:14mm}body{font-family:Tajawal,'Segoe UI',Tahoma,sans-serif;color:" + invDesign.text + ";background:" + invDesign.bg + ";margin:0;padding:8px;line-height:1.7}" +
+          "h1{text-align:center;margin:0}h2{text-align:center;color:" + invDesign.accent + ";margin:2px 0 10px}.t{background:" + invDesign.sectionBg + ";color:" + invDesign.accent + ";font-weight:800;padding:6px 10px;margin-top:14px}" +
+          "table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border:1px solid #d1d5db;padding:6px 8px;text-align:right}th{background:" + invDesign.tableHead + "}" +
+          ".tot{display:flex;justify-content:space-between;padding:3px 6px}.fin{font-weight:900;font-size:1.2em;color:" + invDesign.accent + ";border-top:2px solid #d1d5db;margin-top:4px;padding-top:6px}" +
           ".c{text-align:center}</style></head><body>" +
-          "<h1>🧾 نظام الفواتير الإلكتروني</h1><h2>William Store</h2>" +
+          "<h1>" + escapeHtml(invDesign.title) + "</h1><h2>" + escapeHtml(invDesign.brand) + "</h2>" + invoiceExtraHtml() +
           '<div class="t">معلومات الفاتورة</div>' +
           "<div>• رقم الفاتورة: <b>" + escapeHtml(order.invoiceId || "") + "</b></div><div>• التاريخ: " + escapeHtml(order.createdAt || "") + "</div><div>• الحالة: " + escapeHtml(order.status || "مدفوعة") + "</div>" +
           '<div class="t">معلومات العميل</div>' +
@@ -3879,8 +3893,8 @@
           '<div class="tot"><span>الخصم' + (order.couponCode ? " (كود " + escapeHtml(order.couponCode) + ")" : "") + ':</span><b>' + formatStarsAmount(m.discount) + " ⭐</b></div>" +
           '<div class="tot fin"><span>الإجمالي النهائي:</span><span>' + formatStarsAmount(m.finalTotal) + " ⭐</span></div>" +
           '<div class="t">معلومات الدفع</div><div>• طريقة الدفع: Telegram Stars</div><div>• حالة الدفع: ' + escapeHtml(order.paymentStatus || "ناجح") + "</div><div>• رقم العملية: " + escapeHtml(order.transactionId || order.id || "") + "</div>" +
-          '<p class="c" style="margin-top:18px"><b>شكراً لثقتك بنا! </b><br>William Store — متجرك داخل تيليجرام</p>' +
-          '<p class="c"><b>قناة المتجر:</b><br><span dir="ltr">' + escapeHtml(STORE_CHANNEL_URL) + "</span></p>" +
+          '<p class="c" style="margin-top:18px"><b>' + escapeHtml(invDesign.footer) + '</b><br>' + escapeHtml(invDesign.brand) + ' — متجرك داخل تيليجرام</p>' +
+          (invDesign.showChannel ? '<p class="c"><b>قناة المتجر:</b><br><span dir="ltr">' + escapeHtml(STORE_CHANNEL_URL) + "</span></p>" : "") +
           "</body></html>";
         try {
           const iframe = document.createElement("iframe");
@@ -3981,6 +3995,7 @@
         const subtotal = Number(order.totalStars != null ? order.totalStars : order.finalStars) || 0;
         const finalTotal = Number(order.finalStars) || 0;
         const discountAmt = Math.max(0, subtotal - finalTotal);
+        const invDesign = getInvoiceDesign();
 
         const tableRows = items
           .map(function (it) {
@@ -3997,11 +4012,13 @@
           .join("");
 
         return (
+          '<style>.invoice-paper{background:' + invDesign.bg + '!important;color:' + invDesign.text + '!important;border-color:' + invDesign.accent + '!important}.invoice-paper .invoice-section-title{color:' + invDesign.accent + '!important;border-color:' + invDesign.accent + '!important}.invoice-paper .invoice-table th{background:' + invDesign.tableHead + '!important;color:' + invDesign.text + '!important}.invoice-paper .invoice-admin-extra{padding:7px;margin-top:5px;border-right:3px solid ' + invDesign.accent + ';background:' + invDesign.sectionBg + ';color:' + invDesign.text + ';white-space:pre-wrap}.invoice-paper .invoice-brand{color:' + invDesign.accent + '!important}</style>' +
           '<div class="invoice-paper">' +
-          '<div style="text-align:center;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.12);">' +
-          '<div style="font-size:15px;font-weight:900;">🧾 نظام الفواتير الإلكتروني</div>' +
-          '<div style="font-size:13px;font-weight:800;color:#ff99cc;margin-top:2px;">William Store</div>' +
+          '<div style="text-align:center;padding-bottom:6px;border-bottom:1px solid ' + invDesign.accent + '44;">' +
+          '<div style="font-size:15px;font-weight:900;">' + escapeHtml(invDesign.title) + '</div>' +
+          '<div class="invoice-brand" style="font-size:13px;font-weight:800;margin-top:2px;">' + escapeHtml(invDesign.brand) + '</div>' +
           "</div>" +
+          invoiceExtraHtml() +
           '<div class="invoice-section-title">معلومات الفاتورة</div>' +
           "<div>• رقم الفاتورة: <strong>" + escapeHtml(order.invoiceId || "LOLO-000001") + "</strong></div>" +
           "<div>• تاريخ إصدار الفاتورة: <strong>" + escapeHtml(order.createdAt || new Date().toLocaleString("ar-EG")) + "</strong></div>" +
@@ -7003,6 +7020,19 @@
             escapeHtml(state.storeSettings.deliveryDuration || "3-5 أيام") +
             '" placeholder="مثال: 3-5 أيام عمل" /></div>' +
             '<div><label class="field-label">صورة / شعار الموقع (من الجهاز)</label><input type="file" id="admSiteLogoFile" accept="image/*" class="input-field" /><div id="admSiteLogoPreview" style="margin-top:6px;"></div></div>' +
+            '<div style="border:1px solid rgba(255,255,255,.15);border-radius:12px;padding:10px;margin:10px 0;display:grid;gap:8px;">' +
+            '<strong style="color:var(--admin-orange-bright);">🧾 محرر تصميم الفاتورة بالكامل</strong>' +
+            '<label class="field-label">عنوان الفاتورة</label><input id="admInvTitle" class="input-field" value="' + escapeHtml((state.storeSettings.invoiceDesign||{}).title || "نظام الفواتير الإلكتروني") + '" />' +
+            '<label class="field-label">اسم العلامة داخل الفاتورة</label><input id="admInvBrand" class="input-field" value="' + escapeHtml((state.storeSettings.invoiceDesign||{}).brand || "William Store") + '" />' +
+            '<label class="field-label">عبارة أسفل الفاتورة</label><input id="admInvFooter" class="input-field" value="' + escapeHtml((state.storeSettings.invoiceDesign||{}).footer || "شكراً لثقتك بنا!") + '" />' +
+            '<label class="field-label">إضافات مخصصة (كل سطر يظهر كعنصر مستقل في الفاتورة)</label><textarea id="admInvExtra" class="textarea-field" rows="4" placeholder="مثال: رقم خدمة العملاء: ...&#10;سياسة الاستبدال: ...">' + escapeHtml((state.storeSettings.invoiceDesign||{}).extraText || "") + '</textarea>' +
+            '<div class="form-row-2">' +
+            '<div><label class="field-label">لون خلفية الفاتورة</label><input type="color" id="admInvBg" class="input-field" value="' + escapeHtml((state.storeSettings.invoiceDesign||{}).bg || "#ffffff") + '" /></div>' +
+            '<div><label class="field-label">لون النص</label><input type="color" id="admInvText" class="input-field" value="' + escapeHtml((state.storeSettings.invoiceDesign||{}).text || "#111827") + '" /></div>' +
+            '<div><label class="field-label">اللون الأساسي</label><input type="color" id="admInvAccent" class="input-field" value="' + escapeHtml((state.storeSettings.invoiceDesign||{}).accent || "#be185d") + '" /></div>' +
+            '<div><label class="field-label">خلفية عناوين الأقسام</label><input type="color" id="admInvSectionBg" class="input-field" value="' + escapeHtml((state.storeSettings.invoiceDesign||{}).sectionBg || "#fce7f3") + '" /></div>' +
+            '<div><label class="field-label">خلفية رأس الجدول</label><input type="color" id="admInvTableHead" class="input-field" value="' + escapeHtml((state.storeSettings.invoiceDesign||{}).tableHead || "#f3f4f6") + '" /></div>' +
+            '</div><label class="checkbox-row"><input type="checkbox" id="admInvShowChannel" ' + (((state.storeSettings.invoiceDesign||{}).showChannel !== false) ? 'checked' : '') + ' /> إظهار رابط قناة المتجر</label></div>' +
             '<strong style="font-size:13px;margin-top:6px;display:block;">🎨 كل ألوان الموقع (المعاينة فورية قبل الحفظ)</strong>' +
             renderColorPickersHtml(c) +
             renderCustomThemesAdminHtml() +
@@ -7918,6 +7948,18 @@
             state.storeSettings.subtitle = document.getElementById("admSiteSub")?.value.trim() || "متجرك داخل تيليجرام";
             state.storeSettings.heroTitle = document.getElementById("admHeroTitle")?.value.trim() || "شاهد و تدلع حياتي 💋";
             state.storeSettings.deliveryDuration = document.getElementById("admDeliveryDuration")?.value.trim() || "3-5 أيام";
+            state.storeSettings.invoiceDesign = {
+              title: document.getElementById("admInvTitle")?.value.trim() || "فاتورة المتجر",
+              brand: document.getElementById("admInvBrand")?.value.trim() || state.storeSettings.name,
+              footer: document.getElementById("admInvFooter")?.value.trim() || "شكراً لثقتك بنا!",
+              extraText: document.getElementById("admInvExtra")?.value || "",
+              bg: document.getElementById("admInvBg")?.value || "#ffffff",
+              text: document.getElementById("admInvText")?.value || "#111827",
+              accent: document.getElementById("admInvAccent")?.value || "#be185d",
+              sectionBg: document.getElementById("admInvSectionBg")?.value || "#fce7f3",
+              tableHead: document.getElementById("admInvTableHead")?.value || "#f3f4f6",
+              showChannel: Boolean(document.getElementById("admInvShowChannel")?.checked)
+            };
             if (state.ui.tempSiteLogo) {
               state.storeSettings.logoUrl = state.ui.tempSiteLogo;
             }
