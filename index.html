@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>متجر Lolo 🎀🍑 - متجرك داخل تيليجرام</title>
+  <title>متجر William - متجرك داخل تيليجرام</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet" />
@@ -1318,7 +1318,7 @@
       <div class="brand-box">
         <div class="brand-logo-wrap" id="headerLogoBox">L</div>
         <div class="brand-titles">
-          <div class="brand-name" id="headerStoreName">متجر Lolo 🎀🍑</div>
+          <div class="brand-name" id="headerStoreName">متجر William</div>
           <div class="brand-sub" id="headerStoreSub">متجرك داخل تيليجرام • الدفع بالنجوم ⭐</div>
         </div>
       </div>
@@ -1373,7 +1373,7 @@
       const TELEGRAM_BOT_URL = "https://t.me/" + TELEGRAM_BOT_USERNAME;
       const TELEGRAM_BOT_ID = "9221286484";
       const USERINFO_BOT_URL = "https://t.me/userinfobot";
-      const STORE_CHANNEL_URL = "https://t.me/loloprivate";
+      const STORE_CHANNEL_URL = "https://lolox1linaaaanu-crypto.github.io/lolo-store/?";
 
       // Owner-only email verification
       const OWNER_EMAIL = "alqasimmustafa4@gmail.com";
@@ -1752,7 +1752,7 @@
           adAccepted: false,
           announcement: {
             active: true,
-            title: "مرحباً بك في متجر Lolo 🎀🍑",
+            title: "مرحباً بك في متجر William",
             text: "الدفع داخل المتجر يتم حصرياً بالنجوم ⭐. يرجى كتابة اسمك أو يوزرك مع Telegram ID والموافقة على الإعلان للدخول إلى الموقع.",
             imageUrl: ""
           },
@@ -1762,7 +1762,8 @@
             enteredAt: ""
           },
           storeSettings: {
-            name: "متجر Lolo 🎀🍑",
+            name: "متجر William",
+            deliveryDuration: "3-5 أيام",
             subtitle: "متجرك داخل تيليجرام • الدفع بالنجوم ⭐",
             heroPill: "⚡ تجربة تسوق سريعة داخل تيليجرام",
             heroTitle: "شاهد و تدلع حياتي 💋",
@@ -3433,7 +3434,7 @@
           const cartCountEl = document.getElementById("headerCartCount");
 
           const s = state.storeSettings || {};
-          if (headerName) headerName.textContent = s.name || "متجر Lolo 🎀🍑";
+          if (headerName) headerName.textContent = s.name || "متجر William";
           if (headerSub) headerSub.textContent = s.subtitle || "متجرك داخل تيليجرام • الدفع بالنجوم ⭐";
           if (headerLogo) {
             if (s.logoUrl) {
@@ -3448,7 +3449,7 @@
             }, 0);
             cartCountEl.textContent = String(totalQty);
           }
-          document.title = s.name || "متجر Lolo 🎀🍑";
+          document.title = s.name || "متجر William";
         } catch (_) {}
       }
 
@@ -3698,7 +3699,7 @@
         newPage();
         txt("🧾 نظام الفواتير الإلكتروني", W / 2, y + 36, { align: "center", weight: "900", size: 44 });
         y += 78;
-        txt("Lolo Store 🎀🍑", W / 2, y, { align: "center", weight: "800", size: 34, color: "#be185d" });
+        txt("William Store", W / 2, y, { align: "center", weight: "800", size: 34, color: "#be185d" });
         y += 18;
         ctx.fillStyle = "#e5e7eb"; ctx.fillRect(M, y, W - 2 * M, 3); y += 20;
 
@@ -3710,6 +3711,9 @@
         row("اسم العميل", order.buyerName || "عميل المتجر");
         row("Telegram ID", order.buyerTelegramId || "غير محدد");
         row("البريد الإلكتروني", order.buyerEmail || "غير مسجل");
+        row("عنوان التوصيل", order.deliveryAddress || "غير محدد");
+        row("رقم التواصل", order.deliveryPhone || "غير محدد");
+        row("مدة التوصيل المتوقعة", order.deliveryDuration || "حسب توفر المنتج");
         section("تفاصيل الطلب");
 
         const colName = W - M - 14;
@@ -3750,16 +3754,16 @@
         row("حالة الدفع", order.paymentStatus || "ناجح");
         row("رقم عملية الدفع", order.transactionId || order.id || "TXN-000000");
         section("تأكيد الفاتورة");
-        wrapLines("نؤكد أن هذه الفاتورة صادرة إلكترونياً من متجر Lolo، وتحتوي على تفاصيل الطلب والدفع الخاصة بالعميل.", W - 2 * M - 20, "500 27px " + FONT).forEach(function (ln) {
+        wrapLines("نؤكد أن هذه الفاتورة صادرة إلكترونياً من متجر William، وتحتوي على تفاصيل الطلب والدفع الخاصة بالعميل.", W - 2 * M - 20, "500 27px " + FONT).forEach(function (ln) {
           ensure(38);
           txt(ln, W - M - 10, y, { size: 26, color: "#4b5563" });
           y += 38;
         });
         ensure(205);
         y += 8;
-        txt("شكراً لثقتك بنا! 🎀", W / 2, y, { align: "center", weight: "800", size: 31 });
+        txt("شكراً لثقتك بنا! ", W / 2, y, { align: "center", weight: "800", size: 31 });
         y += 48;
-        txt("Lolo Store 🍑", W / 2, y, { align: "center", weight: "900", size: 33, color: "#be185d" });
+        txt("William Store", W / 2, y, { align: "center", weight: "900", size: 33, color: "#be185d" });
         y += 36;
         txt("متجرك داخل تيليجرام", W / 2, y, { align: "center", size: 25, color: "#6b7280" });
         y += 50;
@@ -3865,7 +3869,7 @@
           "table{width:100%;border-collapse:collapse;margin-top:8px}th,td{border:1px solid #d1d5db;padding:6px 8px;text-align:right}th{background:#f3f4f6}" +
           ".tot{display:flex;justify-content:space-between;padding:3px 6px}.fin{font-weight:900;font-size:1.2em;color:#b45309;border-top:2px solid #d1d5db;margin-top:4px;padding-top:6px}" +
           ".c{text-align:center}</style></head><body>" +
-          "<h1>🧾 نظام الفواتير الإلكتروني</h1><h2>Lolo Store 🎀🍑</h2>" +
+          "<h1>🧾 نظام الفواتير الإلكتروني</h1><h2>William Store</h2>" +
           '<div class="t">معلومات الفاتورة</div>' +
           "<div>• رقم الفاتورة: <b>" + escapeHtml(order.invoiceId || "") + "</b></div><div>• التاريخ: " + escapeHtml(order.createdAt || "") + "</div><div>• الحالة: " + escapeHtml(order.status || "مدفوعة") + "</div>" +
           '<div class="t">معلومات العميل</div>' +
@@ -3875,7 +3879,7 @@
           '<div class="tot"><span>الخصم' + (order.couponCode ? " (كود " + escapeHtml(order.couponCode) + ")" : "") + ':</span><b>' + formatStarsAmount(m.discount) + " ⭐</b></div>" +
           '<div class="tot fin"><span>الإجمالي النهائي:</span><span>' + formatStarsAmount(m.finalTotal) + " ⭐</span></div>" +
           '<div class="t">معلومات الدفع</div><div>• طريقة الدفع: Telegram Stars</div><div>• حالة الدفع: ' + escapeHtml(order.paymentStatus || "ناجح") + "</div><div>• رقم العملية: " + escapeHtml(order.transactionId || order.id || "") + "</div>" +
-          '<p class="c" style="margin-top:18px"><b>شكراً لثقتك بنا! 🎀</b><br>Lolo Store 🍑 — متجرك داخل تيليجرام</p>' +
+          '<p class="c" style="margin-top:18px"><b>شكراً لثقتك بنا! </b><br>William Store — متجرك داخل تيليجرام</p>' +
           '<p class="c"><b>قناة المتجر:</b><br><span dir="ltr">' + escapeHtml(STORE_CHANNEL_URL) + "</span></p>" +
           "</body></html>";
         try {
@@ -3921,7 +3925,7 @@
         return [
           "🧾 نظام الفواتير الإلكتروني",
           "",
-          "Lolo Store 🎀🍑",
+          "William Store",
           "",
           "معلومات الفاتورة",
           "",
@@ -3934,6 +3938,9 @@
           "* اسم العميل: " + (order.buyerName || "عميل المتجر"),
           "* Telegram ID: " + (order.buyerTelegramId || "غير محدد"),
           "* البريد الإلكتروني: " + (order.buyerEmail || "غير مسجل"),
+          "* عنوان التوصيل: " + (order.deliveryAddress || "غير محدد"),
+          "* رقم التواصل: " + (order.deliveryPhone || "غير محدد"),
+          "* مدة التوصيل المتوقعة: " + (order.deliveryDuration || "حسب توفر المنتج"),
           "",
           "تفاصيل الطلب",
           "",
@@ -3954,11 +3961,11 @@
           "",
           "تأكيد الفاتورة",
           "",
-          "نؤكد أن هذه الفاتورة صادرة إلكترونياً من متجر Lolo، وتحتوي على تفاصيل الطلب والدفع الخاصة بالعميل.",
+          "نؤكد أن هذه الفاتورة صادرة إلكترونياً من متجر William، وتحتوي على تفاصيل الطلب والدفع الخاصة بالعميل.",
           "",
-          "شكراً لثقتك بنا! 🎀",
+          "شكراً لثقتك بنا! ",
           "",
-          "Lolo Store 🍑",
+          "William Store",
           "متجرك داخل تيليجرام",
           "",
           "قناة المتجر:",
@@ -3993,7 +4000,7 @@
           '<div class="invoice-paper">' +
           '<div style="text-align:center;padding-bottom:6px;border-bottom:1px solid rgba(255,255,255,0.12);">' +
           '<div style="font-size:15px;font-weight:900;">🧾 نظام الفواتير الإلكتروني</div>' +
-          '<div style="font-size:13px;font-weight:800;color:#ff99cc;margin-top:2px;">Lolo Store 🎀🍑</div>' +
+          '<div style="font-size:13px;font-weight:800;color:#ff99cc;margin-top:2px;">William Store</div>' +
           "</div>" +
           '<div class="invoice-section-title">معلومات الفاتورة</div>' +
           "<div>• رقم الفاتورة: <strong>" + escapeHtml(order.invoiceId || "LOLO-000001") + "</strong></div>" +
@@ -4003,6 +4010,9 @@
           "<div>• اسم العميل: <strong>" + escapeHtml(order.buyerName || "عميل المتجر") + "</strong></div>" +
           "<div>• Telegram ID: <strong>" + escapeHtml(order.buyerTelegramId || "غير محدد") + "</strong></div>" +
           "<div>• البريد الإلكتروني: <strong>" + escapeHtml(order.buyerEmail || "غير مسجل") + "</strong></div>" +
+          "<div>• عنوان التوصيل: <strong>" + escapeHtml(order.deliveryAddress || "غير محدد") + "</strong></div>" +
+          "<div>• رقم التواصل: <strong>" + escapeHtml(order.deliveryPhone || "غير محدد") + "</strong></div>" +
+          "<div>• مدة التوصيل المتوقعة: <strong>" + escapeHtml(order.deliveryDuration || "حسب توفر المنتج") + "</strong></div>" +
           '<div class="invoice-section-title">تفاصيل الطلب</div>' +
           '<table class="invoice-table">' +
           "<thead><tr><th>المنتج</th><th>الكمية</th><th>السعر</th></tr></thead>" +
@@ -4016,9 +4026,9 @@
           "<div>• حالة الدفع: <strong>" + escapeHtml(order.paymentStatus || "ناجح") + "</strong></div>" +
           "<div>• رقم عملية الدفع: <strong>" + escapeHtml(order.transactionId || order.id || "TXN-000000") + "</strong></div>" +
           '<div class="invoice-section-title">تأكيد الفاتورة</div>' +
-          '<p style="color:var(--text-muted);line-height:1.55;">نؤكد أن هذه الفاتورة صادرة إلكترونياً من متجر Lolo، وتحتوي على تفاصيل الطلب والدفع الخاصة بالعميل.</p>' +
-          '<div style="text-align:center;margin-top:4px;font-weight:800;">شكراً لثقتك بنا! 🎀</div>' +
-          '<div style="text-align:center;font-weight:900;color:#ff99cc;">Lolo Store 🍑<br/><span style="font-size:11px;font-weight:600;color:var(--text-muted);">متجرك داخل تيليجرام</span></div>' +
+          '<p style="color:var(--text-muted);line-height:1.55;">نؤكد أن هذه الفاتورة صادرة إلكترونياً من متجر William، وتحتوي على تفاصيل الطلب والدفع الخاصة بالعميل.</p>' +
+          '<div style="text-align:center;margin-top:4px;font-weight:800;">شكراً لثقتك بنا! </div>' +
+          '<div style="text-align:center;font-weight:900;color:#ff99cc;">William Store<br/><span style="font-size:11px;font-weight:600;color:var(--text-muted);">متجرك داخل تيليجرام</span></div>' +
           '<div style="text-align:center;font-size:11px;color:var(--text-muted);">قناة المتجر: <a href="' + STORE_CHANNEL_URL + '" target="_blank" rel="noopener noreferrer" style="color:var(--accent-secondary);">' + STORE_CHANNEL_URL + "</a></div>" +
           "</div>" +
           '<div class="form-row-2" style="margin-top:12px;">' +
@@ -4991,6 +5001,16 @@
           finalStars +
           " ⭐</span></div>" +
           '<div style="font-size:11px;color:var(--text-muted);margin-bottom:10px;">🔒 الدفع داخل التطبيق متاح حصرياً بالنجوم ⭐ ولا توجد بطاقات بنكية أو محافظ خارجية.</div>' +
+          '<div class="list-record" style="margin-bottom:10px;">' +
+          '<strong style="font-size:13px;">بيانات التوصيل (مطلوبة لإتمام الشراء)</strong>' +
+          '<div style="font-size:11px;color:var(--text-muted);">يجب تسجيل الدخول بالبريد الإلكتروني وإدخال عنوان تفصيلي.</div>' +
+          '<label class="field-label" for="checkoutAddress">العنوان بالتفصيل *</label>' +
+          '<textarea id="checkoutAddress" class="textarea-field" rows="3" required placeholder="الدولة، المدينة، المنطقة، الشارع، رقم المبنى/الشقة، الرمز البريدي وأي تفاصيل تساعد في الوصول"></textarea>' +
+          '<label class="field-label" for="checkoutPhone">رقم للتواصل مع شركة التوصيل *</label>' +
+          '<input type="tel" id="checkoutPhone" class="input-field" required placeholder="رقم الهاتف مع مفتاح الدولة" />' +
+          '<div style="font-size:11px;color:var(--text-muted);margin-top:5px;">البريد المسجل: ' + escapeHtml(state.currentUser.email || "يجب تسجيل الدخول أولاً") + '</div>' +
+          '<div style="font-size:11px;color:var(--text-muted);">مدة التوصيل المتوقعة: ' + escapeHtml(state.storeSettings.deliveryDuration || "3-5 أيام") + '</div>' +
+          '</div>' +
           '<button type="button" class="btn btn-primary btn-block" id="checkoutStarsBtn" ' +
           (cartItems.length === 0 ? "disabled" : "") +
           ">⭐ إتمام الشراء بالنجوم (" +
@@ -5101,6 +5121,22 @@
 
             if (cartItems.length === 0) return;
 
+            const buyerEmail = String(state.currentUser && state.currentUser.email || "").trim();
+            const addressInput = document.getElementById("checkoutAddress");
+            const phoneInput = document.getElementById("checkoutPhone");
+            const deliveryAddress = addressInput ? addressInput.value.trim() : "";
+            const deliveryPhone = phoneInput ? phoneInput.value.trim() : "";
+            if (!state.currentUser || !state.currentUser.loggedIn || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(buyerEmail)) {
+              showToast("يجب تسجيل الدخول وتسجيل بريد إلكتروني صحيح قبل الشراء", "error");
+              openEmailOtpModal();
+              return;
+            }
+            if (deliveryAddress.length < 20 || deliveryPhone.length < 6) {
+              showToast("أدخل عنوان التوصيل بالتفصيل ورقم هاتف صحيح قبل إتمام الشراء", "error");
+              if (addressInput) addressInput.focus();
+              return;
+            }
+
             const subtotal = cartItems.reduce(function (s, i) {
               return s + i.priceStars * i.qty;
             }, 0);
@@ -5154,7 +5190,10 @@
               buyerName: state.currentUser.name || "عميل المتجر",
               buyerTelegram: state.currentUser.telegram || state.telegramGate.enteredHandle || "@user",
               buyerTelegramId: buyerTgId,
-              buyerEmail: state.currentUser.email || "غير مسجل",
+              buyerEmail: buyerEmail,
+              deliveryAddress: deliveryAddress,
+              deliveryPhone: deliveryPhone,
+              deliveryDuration: state.storeSettings.deliveryDuration || "3-5 أيام",
               items: cartItems,
               totalStars: subtotal,
               discountPercent: pct,
@@ -6960,6 +6999,9 @@
             '<div><label class="field-label">العنوان الرئيسي</label><input type="text" id="admHeroTitle" class="input-field" value="' +
             escapeHtml(state.storeSettings.heroTitle) +
             '" /></div>' +
+            '<div><label class="field-label">مدة توصيل المنتجات (تظهر للعميل وفي الفاتورة)</label><input type="text" id="admDeliveryDuration" class="input-field" value="' +
+            escapeHtml(state.storeSettings.deliveryDuration || "3-5 أيام") +
+            '" placeholder="مثال: 3-5 أيام عمل" /></div>' +
             '<div><label class="field-label">صورة / شعار الموقع (من الجهاز)</label><input type="file" id="admSiteLogoFile" accept="image/*" class="input-field" /><div id="admSiteLogoPreview" style="margin-top:6px;"></div></div>' +
             '<strong style="font-size:13px;margin-top:6px;display:block;">🎨 كل ألوان الموقع (المعاينة فورية قبل الحفظ)</strong>' +
             renderColorPickersHtml(c) +
@@ -7872,9 +7914,10 @@
         if (saveSettingsBtn) {
           saveSettingsBtn.addEventListener("click", function () {
             if (!requireOwner()) return;
-            state.storeSettings.name = document.getElementById("admSiteName")?.value.trim() || "متجر Lolo 🎀🍑";
+            state.storeSettings.name = document.getElementById("admSiteName")?.value.trim() || "متجر William";
             state.storeSettings.subtitle = document.getElementById("admSiteSub")?.value.trim() || "متجرك داخل تيليجرام";
             state.storeSettings.heroTitle = document.getElementById("admHeroTitle")?.value.trim() || "شاهد و تدلع حياتي 💋";
+            state.storeSettings.deliveryDuration = document.getElementById("admDeliveryDuration")?.value.trim() || "3-5 أيام";
             if (state.ui.tempSiteLogo) {
               state.storeSettings.logoUrl = state.ui.tempSiteLogo;
             }
@@ -8232,14 +8275,14 @@
 "جاري تجهيز الملف...":"Preparing the file...","جاري تجهيز ملف PDF...":"Preparing PDF file...","حجم البيانات كبير جداً للمزامنة — صغّر الصور أو استخدم صوراً أصغر":"Data is too large to sync — shrink the images or use smaller ones",
 "حذف":"Delete","حذف الغلاف":"Delete cover","حذف الفواتير الملغاة":"Delete cancelled invoices","حذف القديمة":"Delete old ones","حذف القسم":"Delete category","حذف فاتورة مدفوعة لا ينقص رصيد أرباحك (تُحفظ قيمتها في رصيدك).":"Deleting a paid invoice does not reduce your earnings (its value is kept in your balance).","حذف كل الفواتير الأقدم من":"Delete all invoices older than","حذف كل الفواتير الملغاة؟":"Delete all cancelled invoices?","حذف هذه الفاتورة نهائياً؟":"Delete this invoice permanently?","حسابي":"My account","حفظ الأرقام":"Save numbers","حفظ النجوم":"Save stars","خطر / حذف":"Danger / delete","دائم ♾️":"Permanent ♾️","دخول بالإيميل":"Sign in with email",
 "ذهبي ناعم {n}":"Soft Gold {n}","ذهبي نيون {n}":"Neon Gold {n}","رسوم التحميل (⭐) — {n} = مجاني":"Download fee (⭐) — {n} = free","رصيد الأدمن • أرباح المبيعات ({n} طلب)":"Admin balance • Sales earnings ({n} orders)","رصيد النجوم":"Stars balance","رصيد النجوم غير كافٍ":"Not enough stars","رصيد نجومك غير كافٍ":"Your stars balance is not enough","رصيد نجومك غير كافٍ لإتمام الاشتراك":"Your stars balance is not enough to complete the subscription","رصيد نجومك غير كافٍ! اشحن رصيدك من تبويب حسابي ⭐":"Your stars balance is not enough! Top up from the My account tab ⭐","رصيدك لا يكفي لرسوم التحميل (":"Your balance is not enough for the download fee (","رصيدك: {n} ⭐":"Your balance: {n} ⭐","رفض":"Reject","رفع صورة أو فيديو من الهاتف للبيع كمنتج":"Upload an image or video from your phone to sell as a product","رقم الطلب:":"Order number:","رمز التحقق غير صحيح — تأكد من الرمز المكون من {n} أرقام":"Wrong verification code — make sure it is the {n}-digit code",
-"زر \"اكسب نجوم\"":"“Earn stars” button","زر \"تصفّح المتجر\"":"“Browse the store” button","زمردي ملكي":"Royal Emerald","سجّل دخول المالك عبر جوجل لتفعيل لوحة التحكم":"Sign in as owner with Google to enable the control panel","سعر القسم بالنجوم (⭐)":"Category price in stars (⭐)","سلة المشتريات":"Shopping cart","سنوي":"Yearly","سيتم خصم":"Will be deducted","شارة الواجهة العلوية (Pill Badge)":"Top interface badge (Pill Badge)","شاهد و تدلع حياتي 💋":"Watch and enjoy, my dear 💋","شحن الرصيد 🌟":"Top up balance 🌟","شراء ({n} ⭐)":"Buy ({n} ⭐)","شراء مرة واحدة (دائم)":"One-time purchase (permanent)","شرح / تعليمات المهمة (اختياري)":"Task description / instructions (optional)","شكراً لثقتك بنا! 🎀":"Thank you for trusting us! 🎀","شهري":"Monthly",
+"زر \"اكسب نجوم\"":"“Earn stars” button","زر \"تصفّح المتجر\"":"“Browse the store” button","زمردي ملكي":"Royal Emerald","سجّل دخول المالك عبر جوجل لتفعيل لوحة التحكم":"Sign in as owner with Google to enable the control panel","سعر القسم بالنجوم (⭐)":"Category price in stars (⭐)","سلة المشتريات":"Shopping cart","سنوي":"Yearly","سيتم خصم":"Will be deducted","شارة الواجهة العلوية (Pill Badge)":"Top interface badge (Pill Badge)","شاهد و تدلع حياتي 💋":"Watch and enjoy, my dear 💋","شحن الرصيد 🌟":"Top up balance 🌟","شراء ({n} ⭐)":"Buy ({n} ⭐)","شراء مرة واحدة (دائم)":"One-time purchase (permanent)","شرح / تعليمات المهمة (اختياري)":"Task description / instructions (optional)","شكراً لثقتك بنا! ":"Thank you for trusting us! ","شهري":"Monthly",
 "صاحب الحساب: Owner • Telegram ID: {n} • الإيميل: alqasimmustafa{n}@gmail.com":"Account owner: Owner • Telegram ID: {n} • Email: alqasimmustafa{n}@gmail.com","صلاحية الفئة":"Category access","صورة / رسم الواجهة (حقيبة Lolo أو صورة مخصصة من الجهاز)":"Interface image / drawing (Lolo bag or a custom image from the device)","صورة / شعار الموقع (من الجهاز)":"Site image / logo (from device)","صورة القسم (من الهاتف)":"Category image (from phone)","طريقة الدفع":"Payment method","عادي":"Normal",
 "عدد الأشخاص المسجلين عبر رابط الإحالة حالياً: {n} / {n}":"People registered through the referral link now: {n} / {n}","عدد الأعضاء / المستخدمين المعروض":"Displayed members / users count","عدد الأعضاء / المستخدمين اليدوي":"Manual members / users count","عدد النجوم للمهمة (⭐) *":"Task stars (⭐) *","عدد منتجات القسم: {n}":"Category products: {n}","عرض الكل ←":"View all →","عضو في المتجر":"Store member","عضويات VIP و VIP+":"VIP & VIP+ memberships","عمق الخلفية (أسفل)":"Background depth (bottom)","عناوين الأدمن":"Admin titles","عنوان الأقسام":"Categories title","عنوان الإعلان":"Notice title","عنوان الحالة الفارغة للأقسام":"Empty categories title","عنوان المهمة *":"Task title *","غروب كهرماني":"Amber Sunset","غير مسجل":"Not registered","غير مسجل بالإيميل بعد":"Not registered by email yet",
 "قسم الأقسام ونصوص الحالة الفارغة":"Categories section and empty-state texts","قناة المتجر:":"Store channel:","قيد الانتظار":"Pending","قيمة الخصم *":"Discount value *","قيمة بطاقة الدفع":"Payment card value","قيمة ثابتة ⭐":"Fixed value ⭐","قيمة رصيد النجوم المعروضة في البطاقة":"Stars balance value shown on the card","كل الأقسام":"All categories","كل المستخدمين":"All users",
 "كل نجمة يدفعها أي مستخدم تُضاف مباشرة لرصيدك هنا بدون أي سحب أو تسجيل. الطلب الملغي لا يُحسب.":"Every star any user pays is added directly to your balance here, with no withdrawal or recording. Cancelled orders are not counted.",
 "كود الخصم غير صالح أو غير مفعل":"Discount code is invalid or inactive","كود خصم (مثال: LOLO{n})":"Discount code (e.g. LOLO{n})","لا توجد أقسام بعد":"No categories yet","لا توجد بقايا لمنتجات محذوفة ✅":"No leftovers of deleted products ✅","لا توجد طلبات شراء بعد.":"No purchase orders yet.","لا توجد مشتريات بعد — بعد الشراء تظهر منتجاتك هنا وتشاهدها بلا حدود.":"No purchases yet — after buying, your products appear here and you can view them without limits.","لا توجد مظاهر مضافة من عندك بعد.":"You have not added any themes yet.","لا توجد منتجات في المفضلة بعد.":"No products in favorites yet.","لا يوجد ملف للتحميل":"No file to download","لديك هذا المنتج بالفعل — شاهده من حسابي ← منتجاتي":"You already own this product — view it from My account → My products","لم تشترِ شيئاً بعد":"You have not bought anything yet","لون البطاقات":"Cards color","لون الخلفية":"Background color","لون النجوم ⭐":"Stars color ⭐","لون النص":"Text color",
-"ما تعرف كيف تجيب الأيدي حق حسابك في تيليجرام؟":"Don't know how to get your Telegram ID?","متاح":"Available","متجر Lolo 🎀🍑":"Lolo Store 🎀🍑","متجر Lolo 🎀🍑 - متجرك داخل تيليجرام":"Lolo Store 🎀🍑 - your store inside Telegram","متجرك داخل تيليجرام":"Your store inside Telegram","متجرك داخل تيليجرام • الدفع بالنجوم ⭐":"Your store inside Telegram • Pay with stars ⭐","مثال: SUMMER{n}":"e.g. SUMMER{n}","مثال: قسم الحصريات":"e.g. Exclusives category","مثال: ليل الرياض":"e.g. Riyadh Night","مثال: مشاركة رأيك أو زيارة قسم جديد":"e.g. Share your opinion or visit a new category","مجاني":"Free","مدفوع بالنجوم ⭐":"Paid with stars ⭐","مدفوعة":"Paid","مرة واحدة لكل مستخدم":"Once per user","مرحباً بك في متجر Lolo 🎀🍑":"Welcome to Lolo Store 🎀🍑","معلومات الدفع":"Payment information","معلومات العميل":"Customer information","معلومات الفاتورة":"Invoice information","ملغاة":"Cancelled","ملغي":"Cancelled","من {n} عملية بيع مدفوعة (منتجات • VIP • مظاهر • اشتراكات • تحميل)":"From {n} paid sales (products • VIP • themes • subscriptions • downloads)","من يدفع الرسوم؟":"Who pays the fee?","منتجات مختارة، اشتراكات أقسام وعضويات VIP — الدفع حصرياً بالنجوم.":"Selected products, category subscriptions and VIP memberships — payment exclusively with stars.",
-"نؤكد أن هذه الفاتورة صادرة إلكترونياً من متجر Lolo، وتحتوي على تفاصيل الطلب والدفع الخاصة بالعميل.":"We confirm that this invoice was issued electronically by Lolo Store and contains the customer's order and payment details.","ناجح":"Successful","نجاح":"Success","نجوم الأيام العشرة للمهمة اليومية (من اليوم {n} إلى اليوم {n})":"Ten-day stars for the daily task (day {n} to day {n})","نجوم المهمة":"Task stars","نجوم مهمة الشراء من المتجر (⭐)":"Stars for the buy-from-store task (⭐)","نجوم مهمة دخول {n} أشخاص عبر الرابط (⭐)":"Stars for the {n}-people-via-link task (⭐)","نجوم موزعة / مستخدمة":"Distributed / used stars","نسبة مئوية %":"Percentage %","نشطة • +{n} ⭐":"Active • +{n} ⭐","نص \"عرض الكل\"":"“View all” text","نص الإعلان":"Notice text","نص خانة البحث":"Search box text","نص زر البحث":"Search button text","نوع البيع":"Sale type","نوع الخصم":"Discount type","نوع الدخول":"Login type",
+"ما تعرف كيف تجيب الأيدي حق حسابك في تيليجرام؟":"Don't know how to get your Telegram ID?","متاح":"Available","متجر William":"William Store","متجر William - متجرك داخل تيليجرام":"William Store - your store inside Telegram","متجرك داخل تيليجرام":"Your store inside Telegram","متجرك داخل تيليجرام • الدفع بالنجوم ⭐":"Your store inside Telegram • Pay with stars ⭐","مثال: SUMMER{n}":"e.g. SUMMER{n}","مثال: قسم الحصريات":"e.g. Exclusives category","مثال: ليل الرياض":"e.g. Riyadh Night","مثال: مشاركة رأيك أو زيارة قسم جديد":"e.g. Share your opinion or visit a new category","مجاني":"Free","مدفوع بالنجوم ⭐":"Paid with stars ⭐","مدفوعة":"Paid","مرة واحدة لكل مستخدم":"Once per user","مرحباً بك في متجر William":"Welcome to William Store","معلومات الدفع":"Payment information","معلومات العميل":"Customer information","معلومات الفاتورة":"Invoice information","ملغاة":"Cancelled","ملغي":"Cancelled","من {n} عملية بيع مدفوعة (منتجات • VIP • مظاهر • اشتراكات • تحميل)":"From {n} paid sales (products • VIP • themes • subscriptions • downloads)","من يدفع الرسوم؟":"Who pays the fee?","منتجات مختارة، اشتراكات أقسام وعضويات VIP — الدفع حصرياً بالنجوم.":"Selected products, category subscriptions and VIP memberships — payment exclusively with stars.",
+"نؤكد أن هذه الفاتورة صادرة إلكترونياً من متجر William، وتحتوي على تفاصيل الطلب والدفع الخاصة بالعميل.":"We confirm that this invoice was issued electronically by William Store and contains the customer's order and payment details.","ناجح":"Successful","نجاح":"Success","نجوم الأيام العشرة للمهمة اليومية (من اليوم {n} إلى اليوم {n})":"Ten-day stars for the daily task (day {n} to day {n})","نجوم المهمة":"Task stars","نجوم مهمة الشراء من المتجر (⭐)":"Stars for the buy-from-store task (⭐)","نجوم مهمة دخول {n} أشخاص عبر الرابط (⭐)":"Stars for the {n}-people-via-link task (⭐)","نجوم موزعة / مستخدمة":"Distributed / used stars","نسبة مئوية %":"Percentage %","نشطة • +{n} ⭐":"Active • +{n} ⭐","نص \"عرض الكل\"":"“View all” text","نص الإعلان":"Notice text","نص خانة البحث":"Search box text","نص زر البحث":"Search button text","نوع البيع":"Sale type","نوع الخصم":"Discount type","نوع الدخول":"Login type",
 "هذا الحساب ليس حساب مالك المتجر":"This account is not the store owner's account","هذا الطلب ليس له Telegram ID صحيح":"This order has no valid Telegram ID","هذا الكود موجود مسبقاً":"This code already exists","هذا المستخدم ليس له Telegram ID صحيح":"This user has no valid Telegram ID","هذا المنتج مخصص لأعضاء VIP و VIP+ فقط":"This product is for VIP and VIP+ members only","هذا المنتج مخصص لأعضاء VIP+ فقط":"This product is for VIP+ members only","هذه الصلاحية خاصة بمالك الموقع الرئيسي فقط":"This permission is for the main site owner only","وصف الأقسام":"Categories description","وصف الحالة الفارغة للأقسام":"Empty categories description","وصف القسم":"Category description","وصف المنتج":"Product description","وصف المنتج...":"Product description...","وصف مختصر للقسم":"Short category description","وصلت للحد الأقصى للمخزون المتاح":"You reached the maximum available stock","يجب شراء المنتج أولاً":"You must buy the product first","يدفع رسوم":"Pays a fee","يرجى إدخال اسم القسم":"Please enter the category name","يرجى إدخال اسم المنتج":"Please enter the product name","يرجى إدخال البريد الإلكتروني":"Please enter the email","يرجى إدخال عنوان المهمة الجديدة":"Please enter the new task title","يرجى كتابة اسمك أو يوزر حسابك داخل تيليجرام قبل الضغط على أوافق وأتابع.":"Please write your name or Telegram username before pressing Agree & continue.","يرجى كتابة اسمك داخل تيليجرام أولاً":"Please write your Telegram name first","يمكن إضافة الأقسام وتحديد صورها واشتراكاتها الشهرية أو السنوية من لوحة التحكم.":"Categories, their images and monthly or yearly subscriptions can be added from the control panel.","يوم":"Day","يوم {n}":"Day {n}","يوم {n} (⭐)":"Day {n} (⭐)",
 "• اسم العميل:":"• Customer name:","• البريد الإلكتروني:":"• Email:","• تاريخ إصدار الفاتورة:":"• Invoice date:","• حالة الدفع:":"• Payment status:","• حالة الفاتورة:":"• Invoice status:","• رقم الفاتورة:":"• Invoice number:","• رقم عملية الدفع:":"• Payment transaction number:","• طريقة الدفع:":"• Payment method:",
 "↺ استعادة الألوان الافتراضية":"↺ Restore default colors","☆ اكسب نجوم":"☆ Earn stars","⚙️ إعدادات الموقع":"⚙️ Site settings","⚡ تجربة تسوق سريعة داخل تيليجرام":"⚡ Fast shopping inside Telegram","⚡ شحن الرصيد":"⚡ Top up balance","✅ أوافق وأتابع":"✅ Agree & continue","✅ تأكيد وإضافة النجوم":"✅ Confirm and add stars","✅ تم إرسال طلب الشحن":"✅ Top-up request sent","✅ تم الشراء":"✅ Purchased","✖ إلغاء الطلب":"✖ Cancel order","✨ الألوان الأساسية والأزرار":"✨ Main colors and buttons","❤️ الإعجابات":"❤️ Likes",
