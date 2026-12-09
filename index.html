@@ -5171,6 +5171,10 @@
             };
 
             state.orders.unshift(createdOrder);
+            try {
+              const bought = createdOrder.items.map(function (ci) { return ci.productId; });
+              state.currentUser.hiddenPurchases = hiddenPurchaseIds().filter(function (id) { return bought.indexOf(id) === -1; });
+            } catch (_) {}
             state.cart = [];
             state.appliedDiscountCode = "";
             state.tasks.firstPurchaseDone = true;
@@ -5700,6 +5704,9 @@
       /* ===================================================================
          MY PURCHASES (منتجاتي المشتراة) — مشاهدة بلا حدود بعد الشراء
          =================================================================== */
+      function hiddenPurchaseIds() {
+        return (state.currentUser && Array.isArray(state.currentUser.hiddenPurchases)) ? state.currentUser.hiddenPurchases : [];
+      }
       function getMyPurchasedItems() {
         const tg = normalizeTelegramId(
           (state.currentUser && state.currentUser.telegramId) ||
@@ -5713,13 +5720,14 @@
           (o.items || []).forEach(function (it) {
             if (!it || !it.productId || seen[it.productId]) return;
             if (!(state.products || []).some(function (p) { return p.id === it.productId; })) return;
+            if (hiddenPurchaseIds().indexOf(it.productId) !== -1) return;
             seen[it.productId] = true;
             out.push(it);
           });
         });
         if (ownerAuthorized()) {
           (state.products || []).forEach(function (p) {
-            if (!p || seen[p.id]) return;
+            if (!p || seen[p.id] || hiddenPurchaseIds().indexOf(p.id) !== -1) return;
             seen[p.id] = true;
             out.push({ productId: p.id, name: p.name, plan: "ONCE" });
           });
@@ -5732,7 +5740,11 @@
         if (items.length === 0) {
           return '<div class="empty-box"><div class="empty-icon">🎁</div><div class="empty-desc">لا توجد مشتريات بعد — بعد الشراء تظهر منتجاتك هنا وتشاهدها بلا حدود.</div></div>';
         }
-        return items
+        const bulkBar =
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">' +
+          '<button type="button" class="btn btn-secondary btn-sm" data-del-purch-expired>🧹 حذف المنتهية</button>' +
+          '<button type="button" class="btn btn-danger btn-sm" data-del-purch-all>🗑️ حذف الكل</button></div>';
+        return bulkBar + items
           .map(function (it) {
             const prod = (state.products || []).find(function (p) { return p.id === it.productId; });
             const plan = it.plan && PLAN_DAYS[it.plan] ? it.plan : "ONCE";
@@ -5776,6 +5788,7 @@
               '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
               "<strong>" + escapeHtml((prod && prod.name) || it.name || "منتج") + "</strong>" + badge + "</div>" +
               media + dlBtn +
+              '<button type="button" class="btn btn-secondary btn-sm btn-block" style="margin-top:6px;" data-del-purch="' + escapeHtml(it.productId) + '">🗑️ حذف من مشترياتي</button>' +
               "</div>"
             );
           })
@@ -6011,7 +6024,39 @@
         renderCurrentView();
       }
 
+      function removePurchases(ids) {
+        if (!state.currentUser || !ids.length) return;
+        const cur = hiddenPurchaseIds().slice();
+        ids.forEach(function (id) { if (cur.indexOf(id) === -1) cur.push(id); });
+        state.currentUser.hiddenPurchases = cur;
+        saveState();
+        showToast("تم حذف " + ids.length + " من مشترياتك", "success");
+        renderCurrentView();
+        try {
+          const m = document.getElementById("actionModal");
+          if (m && m.classList.contains("open") && document.getElementById("actionModalTitle").textContent === "🎁 منتجاتي المشتراة") openPurchasesModal();
+        } catch (_) {}
+      }
       function bindPurchaseDownloadButtons() {
+        document.querySelectorAll("[data-del-purch]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            const id = btn.getAttribute("data-del-purch");
+            appConfirm("حذف هذا المنتج من قائمة مشترياتك؟ (يُحذف من القائمة فقط، ولو اشتريته مرة ثانية يرجع)", function () { removePurchases([id]); });
+          });
+        });
+        document.querySelectorAll("[data-del-purch-expired]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            const ids = getMyPurchasedItems().filter(function (it) { return !getProductAccess(it.productId).has; }).map(function (it) { return it.productId; });
+            if (!ids.length) { showToast("ما فيه مشتريات منتهية", "success"); return; }
+            appConfirm("حذف " + ids.length + " من المشتريات المنتهية؟", function () { removePurchases(ids); });
+          });
+        });
+        document.querySelectorAll("[data-del-purch-all]").forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            const ids = getMyPurchasedItems().map(function (it) { return it.productId; });
+            appConfirm("حذف كل مشترياتك (" + ids.length + ") من القائمة؟", function () { removePurchases(ids); });
+          });
+        });
         document.querySelectorAll("[data-dl-prod]").forEach(function (btn) {
           btn.addEventListener("click", function () {
             downloadPurchased(btn.getAttribute("data-dl-prod"));
