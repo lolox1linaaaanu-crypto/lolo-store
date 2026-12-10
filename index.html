@@ -4543,7 +4543,8 @@
                     (plan === "ONCE" ? "<span>المخزون: " + (Number(p.stock) || 0) + "</span>" : "") +
                     (prodSizeList(p).length ? "<span>📏 مقاسات متوفرة</span>" : "") +
                     "</div>" +
-                    '<div class="product-price-row">' +
+                    '<div class="product-price-row" style="flex-direction:column;gap:6px;">' +
+                    '<button type="button" class="btn btn-secondary btn-sm btn-block" data-prod-detail="' + escapeHtml(p.id) + '">📖 التفاصيل والمقاس</button>' +
                     '<button type="button" class="btn btn-primary btn-sm btn-block" data-add-cart="' +
                     escapeHtml(p.id) +
                     '" ' +
@@ -8755,6 +8756,72 @@
           });
         });
       }
+
+      /* ===== صفحة تفاصيل المنتج: قراءة الوصف + اختيار المقاس + الشراء ===== */
+      function openProductDetail(pid) {
+        const prod = (state.products || []).find(function (p) { return p.id === pid; });
+        if (!prod) return;
+        const sizes = prodSizeList(prod);
+        const g = sizeGroupsAll()[prod.sizeGroup];
+        const plan = prod.plan && PLAN_DAYS[prod.plan] ? prod.plan : "ONCE";
+        const outOfStock = plan === "ONCE" && (Number(prod.stock) || 0) <= 0;
+        const media = prod.mediaUrl && prod.mediaType !== "video"
+          ? '<img src="' + escapeHtml(prod.mediaUrl) + '" alt="" style="width:100%;max-height:240px;object-fit:cover;border-radius:14px;margin-bottom:10px;" />' : "";
+        let html = media +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;"><span class="badge badge-star">' + (Number(prod.priceStars) || 0) + ' ⭐</span>' +
+          (plan !== "ONCE" ? '<span class="badge badge-vip">' + PLAN_LABELS[plan] + "</span>" : "") +
+          (prod.accessTier === "VIP" || prod.accessTier === "VIP+" ? '<span class="badge badge-vip">' + prod.accessTier + "</span>" : "") +
+          (plan === "ONCE" ? '<span class="badge">المخزون: ' + (Number(prod.stock) || 0) + "</span>" : "") + "</div>" +
+          '<div style="font-size:12px;line-height:1.8;white-space:pre-wrap;margin-bottom:12px;" id="pdDesc">' + escapeHtml(prod.description || "لا يوجد وصف لهذا المنتج.") + "</div>";
+        if (sizes.length) {
+          html += '<div style="font-weight:800;font-size:12px;margin-bottom:6px;">📏 اختر المقاس' + (g ? " (" + escapeHtml(g.label) + ")" : "") + ' <span id="pdSizeChosen" style="color:var(--text-muted);font-weight:600;"></span></div>' +
+            '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">' +
+            sizes.map(function (z) { return '<button type="button" class="btn btn-secondary btn-sm" data-pd-size="' + escapeHtml(z) + '" style="min-width:52px;">' + escapeHtml(z) + "</button>"; }).join("") + "</div>";
+        }
+        html += '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn btn-secondary" id="pdAddBtn" style="flex:1;"' + (outOfStock ? " disabled" : "") + ">🛍️ أضف للسلة</button>" +
+          '<button type="button" class="btn btn-primary" id="pdBuyBtn" style="flex:1;"' + (outOfStock ? " disabled" : "") + ">⚡ اشترِ الآن</button></div>" +
+          (outOfStock ? '<div style="margin-top:8px;color:#fca5a5;font-size:12px;">نفد المخزون</div>' : "");
+        openActionModal(escapeHtml(prod.name || "المنتج"), html);
+        let chosen = "";
+        document.querySelectorAll("[data-pd-size]").forEach(function (b) {
+          b.addEventListener("click", function () {
+            chosen = b.getAttribute("data-pd-size");
+            document.querySelectorAll("[data-pd-size]").forEach(function (x) {
+              const on = x === b;
+              x.classList.toggle("btn-primary", on); x.classList.toggle("btn-secondary", !on);
+            });
+            const lab = document.getElementById("pdSizeChosen"); if (lab) lab.textContent = "— " + chosen;
+          });
+        });
+        function go(buyNow) {
+          if (sizes.length && !chosen) { showToast("اختر المقاس أولاً 📏", "error"); return; }
+          const before = (state.cart || []).length + (state.cart || []).reduce(function (a, c) { return a + (c.qty || 0); }, 0);
+          if (sizes.length) state.ui.pendingSize = { pid: pid, size: chosen };
+          closeActionModal();
+          const btn = document.querySelector('[data-add-cart="' + String(pid).replace(/"/g, "") + '"]');
+          if (!btn) { showToast("افتح المتجر ثم أضف المنتج", "error"); return; }
+          if (btn.disabled) { showToast("هذا المنتج غير متاح للشراء الآن (تم شراؤه أو نفد)", "error"); return; }
+          btn.click();
+          state.ui.pendingSize = null;
+          const after = (state.cart || []).length + (state.cart || []).reduce(function (a, c) { return a + (c.qty || 0); }, 0);
+          if (buyNow && after > before) { state.activeTab = "cart"; saveState(); renderCurrentView(); }
+        }
+        document.getElementById("pdAddBtn").addEventListener("click", function () { go(false); });
+        document.getElementById("pdBuyBtn").addEventListener("click", function () { go(true); });
+      }
+      document.addEventListener("click", function (e) {
+        const t = e.target;
+        if (!t || !t.closest) return;
+        const b = t.closest("[data-prod-detail]");
+        if (b) { e.preventDefault(); openProductDetail(b.getAttribute("data-prod-detail")); return; }
+        const card = t.closest(".product-card");
+        if (card && !t.closest("button, a, input, select, video, textarea, [data-fav-id]")) {
+          const ab = card.querySelector("[data-add-cart]");
+          if (ab) openProductDetail(ab.getAttribute("data-add-cart"));
+        }
+      });
+
       function cartKey(c) { return String(c.productId) + "|" + String(c.size || ""); }
 
       function renderCurrentView() {
