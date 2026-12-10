@@ -4541,7 +4541,6 @@
                     "<span>👁️ " + fmtCount(p.views) + "</span>" +
                     "<span>❤️ " + fmtCount((Number(p.likes) || 0) + (isFav ? 1 : 0)) + "</span>" +
                     (plan === "ONCE" ? "<span>المخزون: " + (Number(p.stock) || 0) + "</span>" : "") +
-                    (prodSizeList(p).length ? "<span>📏 مقاسات متوفرة</span>" : "") +
                     "</div>" +
                     '<div class="product-price-row">' +
                     '<button type="button" class="btn btn-primary btn-sm btn-block" data-add-cart="' +
@@ -4696,21 +4695,8 @@
               showToast("هذا المنتج مخصص لأعضاء VIP+ فقط", "error");
               return;
             }
-            let chosenSize = "";
-            if (prodSizeList(prod).length) {
-              if (state.ui.pendingSize && state.ui.pendingSize.pid === pid) {
-                chosenSize = state.ui.pendingSize.size;
-                state.ui.pendingSize = null;
-              } else {
-                openSizePicker(prod, function (sz) {
-                  state.ui.pendingSize = { pid: pid, size: sz };
-                  btn.click();
-                });
-                return;
-              }
-            }
             const existing = (state.cart || []).find(function (item) {
-              return item.productId === pid && (item.size || "") === chosenSize;
+              return item.productId === pid;
             });
             const accessNow = getProductAccess(pid);
             if (accessNow.has && !accessNow.owner) {
@@ -4728,11 +4714,11 @@
               }
               existing.qty += 1;
             } else {
-              state.cart.push({ productId: pid, qty: 1, size: chosenSize });
+              state.cart.push({ productId: pid, qty: 1 });
             }
             saveState();
             applyThemeColors();
-            showToast("تمت إضافة «" + prod.name + "»" + (chosenSize ? " (مقاس " + chosenSize + ")" : "") + " إلى السلة 🛍️", "success");
+            showToast("تمت إضافة «" + prod.name + "» إلى السلة 🛍️", "success");
           });
         });
       }
@@ -5023,7 +5009,6 @@
                     '<div style="display:flex;justify-content:space-between;align-items:center;">' +
                     '<strong style="font-size:13px;">' +
                     escapeHtml(item.product.name) +
-                    (item.size ? ' <span class="badge badge-vip">📏 ' + escapeHtml(item.size) + "</span>" : "") +
                     (item.product.plan && PLAN_DAYS[item.product.plan]
                       ? ' <span class="badge badge-vip">' + PLAN_LABELS[item.product.plan] + "</span>"
                       : "") +
@@ -5035,17 +5020,17 @@
                     '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">' +
                     '<div style="display:flex;align-items:center;gap:6px;">' +
                     '<button type="button" class="btn btn-secondary btn-sm" data-cart-dec="' +
-                    escapeHtml(cartKey(item)) +
+                    escapeHtml(item.productId) +
                     '">-</button>' +
                     '<span style="font-size:13px;font-weight:800;">' +
                     item.qty +
                     "</span>" +
                     '<button type="button" class="btn btn-secondary btn-sm" data-cart-inc="' +
-                    escapeHtml(cartKey(item)) +
+                    escapeHtml(item.productId) +
                     '">+</button>' +
                     "</div>" +
                     '<button type="button" class="btn btn-danger btn-sm" data-cart-rm="' +
-                    escapeHtml(cartKey(item)) +
+                    escapeHtml(item.productId) +
                     '">حذف</button>' +
                     "</div>" +
                     "</div>"
@@ -5107,13 +5092,13 @@
       function bindCartEvents() {
         document.querySelectorAll("[data-cart-inc]").forEach(function (btn) {
           btn.addEventListener("click", function () {
-            const ckey = btn.getAttribute("data-cart-inc");
-            const item = (state.cart || []).find(function (c) {
-              return cartKey(c) === ckey;
+            const pid = btn.getAttribute("data-cart-inc");
+            const prod = (state.products || []).find(function (p) {
+              return p.id === pid;
             });
-            const prod = item ? (state.products || []).find(function (p) {
-              return p.id === item.productId;
-            }) : null;
+            const item = (state.cart || []).find(function (c) {
+              return c.productId === pid;
+            });
             if (!item || !prod) return;
             if (prod.plan && PLAN_DAYS[prod.plan]) {
               showToast("الاشتراك يُضاف مرة واحدة في كل طلب", "error");
@@ -5132,9 +5117,9 @@
 
         document.querySelectorAll("[data-cart-dec]").forEach(function (btn) {
           btn.addEventListener("click", function () {
-            const ckey = btn.getAttribute("data-cart-dec");
+            const pid = btn.getAttribute("data-cart-dec");
             const idx = (state.cart || []).findIndex(function (c) {
-              return cartKey(c) === ckey;
+              return c.productId === pid;
             });
             if (idx === -1) return;
             if (state.cart[idx].qty > 1) {
@@ -5150,9 +5135,9 @@
 
         document.querySelectorAll("[data-cart-rm]").forEach(function (btn) {
           btn.addEventListener("click", function () {
-            const ckey = btn.getAttribute("data-cart-rm");
+            const pid = btn.getAttribute("data-cart-rm");
             state.cart = (state.cart || []).filter(function (c) {
-              return cartKey(c) !== ckey;
+              return c.productId !== pid;
             });
             saveState();
             applyThemeColors();
@@ -5193,8 +5178,7 @@
                 if (!prod) return null;
                 return {
                   productId: prod.id,
-                  name: prod.name + (cItem.size ? " — المقاس: " + cItem.size : ""),
-                  size: cItem.size || "",
+                  name: prod.name,
                   qty: Number(cItem.qty) || 1,
                   priceStars: Number(prod.priceStars) || 0,
                   plan: prod.plan && PLAN_DAYS[prod.plan] ? prod.plan : "ONCE",
@@ -6331,7 +6315,6 @@
           (p.downloadFee === undefined || p.downloadFee === null ? "" : Number(p.downloadFee)) + '" placeholder="افتراضي" /></div>' +
           '<div><label class="field-label">&nbsp;</label><label class="checkbox-row"><input type="checkbox" id="admPN_' + id + '"' + (p.noDownload ? " checked" : "") + " /> 🚫 منع التحميل</label></div>" +
           "</div>" +
-          sizeAdminFieldsHtml("admPZG_" + id, "admPZ_" + id, p) +
           '<button type="button" class="btn btn-warning btn-sm" data-adm-save-prod="' + id + '" style="margin-top:6px;">💾 حفظ التعديلات</button>'
         );
       }
@@ -6751,7 +6734,6 @@
             "</select></div>" +
             '<div><label class="field-label">صلاحية الفئة</label><select id="admProdTier" class="select-field"><option value="ALL">الجميع</option><option value="VIP">أعضاء VIP</option><option value="VIP+">أعضاء VIP+</option></select></div>' +
             "</div>" +
-            sizeAdminFieldsHtml("admProdSizeGroup", "admProdSizes", null) +
             '<div><label class="field-label">وصف المنتج</label><textarea id="admProdDesc" class="textarea-field" rows="2" placeholder="وصف المنتج..."></textarea></div>' +
             '<div><label class="field-label">رفع صورة أو فيديو من الهاتف للبيع كمنتج (الفيديو حتى 120 ثانية، يتضغط ويترفع تلقائياً)</label><input type="file" id="admProdMediaFile" accept="image/*,video/*" class="input-field" /><div id="admProdMediaPreview" style="margin-top:8px;"></div></div>' +
             '<div><label class="field-label">🖼️ غلاف المنتج (صورة تظهر في المتجر قبل الشراء)</label><input type="file" id="admProdCoverFile" accept="image/*" class="input-field" /><div id="admProdCoverPreview" style="margin-top:6px;"></div></div>' +
@@ -7435,7 +7417,6 @@
             const dlRaw = String(document.getElementById("admPD_" + pid)?.value || "").trim();
             if (dlRaw === "") delete prod.downloadFee;
             else prod.downloadFee = Math.max(0, Math.floor(Number(dlRaw) || 0));
-            (function () { const sz = readSizeFields("admPZG_" + pid, "admPZ_" + pid); if (sz.sizeGroup) { prod.sizeGroup = sz.sizeGroup; if (sz.sizes.length) prod.sizes = sz.sizes; else delete prod.sizes; } else { delete prod.sizeGroup; delete prod.sizes; } })();
             if (document.getElementById("admPN_" + pid)?.checked) prod.noDownload = true;
             else delete prod.noDownload;
             saveState();
@@ -7686,7 +7667,6 @@
               likes: Math.max(0, Number(document.getElementById("admProdLikes")?.value) || 0),
               hidden: false
             };
-            (function () { const sz = readSizeFields("admProdSizeGroup", "admProdSizes"); if (sz.sizeGroup) { newProd.sizeGroup = sz.sizeGroup; if (sz.sizes.length) newProd.sizes = sz.sizes; } })();
 
             state.products.unshift(newProd);
             if (categoryId) {
@@ -8698,64 +8678,6 @@
           document.getElementById("cuNewLyName").value = "";
         });
       }
-
-
-      /* ===== المقاسات (أحذية / نساء / رجال / أطفال) ===== */
-      function sizeRange(a, b, step) { const o = []; for (let i = a; i <= b; i += (step || 1)) o.push(String(i)); return o; }
-      const SIZE_LETTERS = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL", "5XL", "6XL"];
-      const SIZE_GROUPS_BUILTIN = {
-        shoes: { label: "👟 أحذية", sizes: sizeRange(16, 50) },
-        women: { label: "👗 ملابس نساء", sizes: SIZE_LETTERS.concat(sizeRange(32, 60, 2)) },
-        men: { label: "👔 ملابس رجال", sizes: SIZE_LETTERS.concat(sizeRange(44, 66, 2)) },
-        kids: { label: "🧒 ملابس أطفال", sizes: ["0-3 أشهر", "3-6 أشهر", "6-9 أشهر", "9-12 أشهر", "12-18 شهر", "18-24 شهر"].concat(sizeRange(2, 16).map(function (n) { return n + " سنة"; })) }
-      };
-      function sizeGroupsAll() {
-        const ov = (state.storeSettings && state.storeSettings.sizeGroups) || {};
-        const out = {};
-        Object.keys(SIZE_GROUPS_BUILTIN).forEach(function (k) {
-          const b = SIZE_GROUPS_BUILTIN[k], o = ov[k] || {};
-          out[k] = { label: o.label || b.label, sizes: Array.isArray(o.sizes) && o.sizes.length ? o.sizes : b.sizes };
-        });
-        return out;
-      }
-      function prodSizeList(p) {
-        if (!p || !p.sizeGroup) return [];
-        if (Array.isArray(p.sizes) && p.sizes.length) return p.sizes.map(String);
-        const g = sizeGroupsAll()[p.sizeGroup];
-        return g ? g.sizes : [];
-      }
-      function sizeAdminFieldsHtml(idSel, idTxt, p) {
-        const g = sizeGroupsAll();
-        const cur = (p && p.sizeGroup) || "";
-        return '<div class="form-row-2" style="margin-top:6px;">' +
-          '<div><label class="field-label">📏 نوع المقاسات</label><select class="select-field" id="' + idSel + '"><option value="">بدون مقاسات</option>' +
-          Object.keys(g).map(function (k) { return '<option value="' + k + '"' + (cur === k ? " selected" : "") + ">" + escapeHtml(g[k].label) + "</option>"; }).join("") +
-          '</select></div>' +
-          '<div><label class="field-label">المتوفر فقط (فارغ = كل المقاسات، افصل بفاصلة)</label><input class="input-field" id="' + idTxt + '" value="' + escapeHtml(p && Array.isArray(p.sizes) ? p.sizes.join(",") : "") + '" placeholder="مثال: S,M,L أو 40,41,42" /></div></div>';
-      }
-      function readSizeFields(idSel, idTxt) {
-        const grp = document.getElementById(idSel)?.value || "";
-        const raw = String(document.getElementById(idTxt)?.value || "");
-        const list = raw.split(/[,،\n]/).map(function (x) { return x.trim(); }).filter(Boolean);
-        return { sizeGroup: grp, sizes: grp ? list : [] };
-      }
-      function openSizePicker(prod, cb) {
-        const list = prodSizeList(prod);
-        const g = sizeGroupsAll()[prod.sizeGroup] || { label: "المقاس" };
-        openActionModal("📏 اختر المقاس • " + (prod.name || ""),
-          '<div style="font-size:12px;margin-bottom:8px;">' + escapeHtml(g.label) + ' — اختر المقاس المطلوب (كل المقاسات متوفرة):</div>' +
-          '<div style="display:flex;flex-wrap:wrap;gap:6px;">' +
-          list.map(function (z) { return '<button type="button" class="btn btn-secondary btn-sm" data-pick-size="' + escapeHtml(z) + '" style="min-width:52px;">' + escapeHtml(z) + "</button>"; }).join("") +
-          "</div>");
-        document.querySelectorAll("[data-pick-size]").forEach(function (b) {
-          b.addEventListener("click", function () {
-            const z = b.getAttribute("data-pick-size");
-            closeActionModal();
-            cb(z);
-          });
-        });
-      }
-      function cartKey(c) { return String(c.productId) + "|" + String(c.size || ""); }
 
       function renderCurrentView() {
         try {
