@@ -8796,12 +8796,15 @@
           ["EU 27", "16.5", "10C", "4 سنوات"], ["EU 29", "18.0", "11.5C", "5 - 6 سنوات"],
           ["EU 31", "19.5", "13C", "6 - 7 سنوات"], ["EU 33", "21.0", "2Y", "8 - 9 سنوات"]])
       };
+      const SUB_SHORT = { women: "👩 نساء", men: "👨 رجال", kids: "🧒 أطفال", shoesW: "👩 نساء", shoesM: "👨 رجال", shoesK: "🧒 أطفال" };
+      SIZE_GROUPS_BUILTIN.clothesAll = { label: "👕 ملابس (الزبون يختار: نساء / رجال / أطفال)", subs: ["women", "men", "kids"], head: [], rows: [], sizes: ["*"] };
+      SIZE_GROUPS_BUILTIN.shoesAll = { label: "👟 أحذية (الزبون يختار: نساء / رجال / أطفال)", subs: ["shoesW", "shoesM", "shoesK"], head: [], rows: [], sizes: ["*"] };
       function sizeGuideHtml(key) {
         const g = SIZE_GROUPS_BUILTIN[key]; if (!g) return "";
         return '<div style="overflow-x:auto;margin-top:10px;"><div style="font-size:11px;font-weight:800;margin-bottom:4px;">📐 جدول المقاسات</div>' +
           '<table style="width:100%;border-collapse:collapse;font-size:11px;text-align:center;white-space:nowrap;"><thead><tr>' +
-          g.head.map(function (h) { return '<th style="padding:4px 6px;border:1px solid var(--border-subtle);">' + escapeHtml(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
-          g.rows.map(function (r) { return "<tr>" + r.map(function (c, i) { return '<td style="padding:4px 6px;border:1px solid var(--border-subtle);' + (i === 0 ? "font-weight:800;" : "") + '">' + escapeHtml(c) + "</td>"; }).join("") + "</tr>"; }).join("") +
+          g.head.map(function (h) { return '<th style="padding:4px 6px;border:1px solid var(--border-subtle);text-align:center;">' + escapeHtml(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+          g.rows.map(function (r) { return "<tr>" + r.map(function (c, i) { return '<td dir="ltr" style="padding:4px 6px;border:1px solid var(--border-subtle);text-align:center;' + (i === 0 ? "font-weight:800;" : "") + '">' + escapeHtml(c) + "</td>"; }).join("") + "</tr>"; }).join("") +
           "</tbody></table></div>";
       }
       function sizeGroupsAll() {
@@ -8809,7 +8812,7 @@
         const out = {};
         Object.keys(SIZE_GROUPS_BUILTIN).forEach(function (k) {
           const b = SIZE_GROUPS_BUILTIN[k], o = ov[k] || {};
-          out[k] = { head: b.head, rows: b.rows, label: o.label || b.label, sizes: Array.isArray(o.sizes) && o.sizes.length ? o.sizes : b.sizes };
+          out[k] = { subs: b.subs, head: b.head, rows: b.rows, label: o.label || b.label, sizes: Array.isArray(o.sizes) && o.sizes.length ? o.sizes : b.sizes };
         });
         return out;
       }
@@ -8836,21 +8839,53 @@
         const list = raw.split(/[,،\n]/).map(function (x) { return x.trim(); }).filter(Boolean);
         return { sizeGroup: grp, sizes: grp ? list : [] };
       }
-      function openSizePicker(prod, cb) {
-        const list = prodSizeList(prod);
-        const g = sizeGroupsAll()[prod.sizeGroup] || { label: "المقاس" };
-        openActionModal("📏 اختر المقاس • " + (prod.name || ""),
-          '<div style="font-size:12px;margin-bottom:8px;">' + escapeHtml(g.label) + ' — اختر المقاس المطلوب (كل المقاسات متوفرة):</div>' +
-          '<div style="display:flex;flex-wrap:wrap;gap:6px;">' +
-          list.map(function (z) { return '<button type="button" class="btn btn-secondary btn-sm" data-pick-size="' + escapeHtml(z) + '" style="min-width:52px;">' + escapeHtml(z) + "</button>"; }).join("") +
-          "</div>" + sizeGuideHtml(prod.sizeGroup));
-        document.querySelectorAll("[data-pick-size]").forEach(function (b) {
-          b.addEventListener("click", function () {
-            const z = b.getAttribute("data-pick-size");
-            closeActionModal();
-            cb(z);
+      function sizeChooserHtml(prod) {
+        const g = sizeGroupsAll()[normSizeGroup(prod.sizeGroup)];
+        let h = "";
+        if (g && g.subs) {
+          h += '<div style="font-size:12px;font-weight:800;margin-bottom:6px;">1) اختر الفئة:</div><div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">' +
+            g.subs.map(function (k) { return '<button type="button" class="btn btn-secondary btn-sm" data-sz-sub="' + k + '" style="min-width:84px;">' + escapeHtml(SUB_SHORT[k] || k) + "</button>"; }).join("") + "</div>";
+        }
+        return h + '<div id="szArea"></div>';
+      }
+      function bindSizeChooser(prod, onPick) {
+        const all = sizeGroupsAll();
+        const g = all[normSizeGroup(prod.sizeGroup)];
+        const area = document.getElementById("szArea");
+        if (!g || !area) return;
+        function showList(key, prefix, list) {
+          area.innerHTML = '<div style="font-size:12px;font-weight:800;margin-bottom:6px;">' + (prefix ? "2) " : "") + 'اختر المقاس: <span id="szChosen" style="color:var(--text-muted);font-weight:600;"></span></div>' +
+            '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px;">' +
+            list.map(function (z) { return '<button type="button" class="btn btn-secondary btn-sm" data-sz-val="' + escapeHtml(z) + '" style="min-width:52px;">' + escapeHtml(z) + "</button>"; }).join("") +
+            "</div>" + sizeGuideHtml(key);
+          area.querySelectorAll("[data-sz-val]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              const z = b.getAttribute("data-sz-val");
+              area.querySelectorAll("[data-sz-val]").forEach(function (x) { const on = x === b; x.classList.toggle("btn-primary", on); x.classList.toggle("btn-secondary", !on); });
+              const lab = document.getElementById("szChosen"); if (lab) lab.textContent = "— " + z;
+              onPick((prefix ? prefix + " • " : "") + z);
+            });
           });
-        });
+        }
+        if (g.subs) {
+          area.innerHTML = '<div style="font-size:11px;color:var(--text-muted);">اختر الفئة أولاً لتظهر المقاسات.</div>';
+          document.querySelectorAll("[data-sz-sub]").forEach(function (b) {
+            b.addEventListener("click", function () {
+              const k = b.getAttribute("data-sz-sub");
+              document.querySelectorAll("[data-sz-sub]").forEach(function (x) { const on = x === b; x.classList.toggle("btn-primary", on); x.classList.toggle("btn-secondary", !on); });
+              onPick("");
+              showList(k, String(SUB_SHORT[k] || k).replace(/^\S+\s/, ""), (all[k] || { sizes: [] }).sizes);
+            });
+          });
+        } else {
+          showList(normSizeGroup(prod.sizeGroup), "", prodSizeList(prod));
+        }
+      }
+      function openSizePicker(prod, cb) {
+        const g = sizeGroupsAll()[normSizeGroup(prod.sizeGroup)] || { label: "المقاس" };
+        openActionModal("📏 اختر المقاس • " + (prod.name || ""),
+          '<div style="font-size:12px;margin-bottom:8px;">' + escapeHtml(g.label) + "</div>" + sizeChooserHtml(prod));
+        bindSizeChooser(prod, function (z) { if (z) { closeActionModal(); cb(z); } });
       }
 
       /* ===== صفحة تفاصيل المنتج: قراءة الوصف + اختيار المقاس + الشراء ===== */
@@ -8870,9 +8905,7 @@
           (plan === "ONCE" ? '<span class="badge">المخزون: ' + (Number(prod.stock) || 0) + "</span>" : "") + "</div>" +
           '<div style="font-size:12px;line-height:1.8;white-space:pre-wrap;margin-bottom:12px;" id="pdDesc">' + escapeHtml(prod.description || "لا يوجد وصف لهذا المنتج.") + "</div>";
         if (sizes.length) {
-          html += '<div style="font-weight:800;font-size:12px;margin-bottom:6px;">📏 اختر المقاس' + (g ? " (" + escapeHtml(g.label) + ")" : "") + ' <span id="pdSizeChosen" style="color:var(--text-muted);font-weight:600;"></span></div>' +
-            '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">' +
-            sizes.map(function (z) { return '<button type="button" class="btn btn-secondary btn-sm" data-pd-size="' + escapeHtml(z) + '" style="min-width:52px;">' + escapeHtml(z) + "</button>"; }).join("") + "</div>" + sizeGuideHtml(prod.sizeGroup);
+          html += '<div style="font-weight:800;font-size:13px;margin-bottom:8px;">📏 المقاس' + (g ? " — " + escapeHtml(g.label) : "") + '</div>' + sizeChooserHtml(prod);
         }
         html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">' +
           '<button type="button" class="btn btn-secondary" id="pdAddBtn" style="flex:1;"' + (outOfStock ? " disabled" : "") + ">🛍️ أضف للسلة</button>" +
@@ -8880,16 +8913,7 @@
           (outOfStock ? '<div style="margin-top:8px;color:#fca5a5;font-size:12px;">نفد المخزون</div>' : "");
         openActionModal(escapeHtml(prod.name || "المنتج"), html);
         let chosen = "";
-        document.querySelectorAll("[data-pd-size]").forEach(function (b) {
-          b.addEventListener("click", function () {
-            chosen = b.getAttribute("data-pd-size");
-            document.querySelectorAll("[data-pd-size]").forEach(function (x) {
-              const on = x === b;
-              x.classList.toggle("btn-primary", on); x.classList.toggle("btn-secondary", !on);
-            });
-            const lab = document.getElementById("pdSizeChosen"); if (lab) lab.textContent = "— " + chosen;
-          });
-        });
+        if (sizes.length) bindSizeChooser(prod, function (z) { chosen = z; });
         function go(buyNow) {
           if (sizes.length && !chosen) { showToast("اختر المقاس أولاً 📏", "error"); return; }
           const before = (state.cart || []).length + (state.cart || []).reduce(function (a, c) { return a + (c.qty || 0); }, 0);
