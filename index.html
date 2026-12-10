@@ -5211,7 +5211,7 @@
             const phoneInput = document.getElementById("checkoutPhone");
             const deliveryAddress = addressInput ? addressInput.value.trim() : "";
             const deliveryPhone = phoneInput ? phoneInput.value.trim() : "";
-            if (!state.currentUser || !state.currentUser.loggedIn || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(buyerEmail)) {
+            if (!state.currentUser || !state.currentUser.loggedIn || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
               showToast("يجب تسجيل الدخول وتسجيل بريد إلكتروني صحيح قبل الشراء", "error");
               openEmailOtpModal();
               return;
