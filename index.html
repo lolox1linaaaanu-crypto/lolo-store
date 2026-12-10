@@ -3527,7 +3527,7 @@
           );
           const hasDelivery = Boolean(state.currentUser && state.currentUser.address && state.currentUser.phone);
           const shouldShow = Boolean(
-            state.announcement && state.announcement.active && (!state.adAccepted || !hasHandle || !hasValidId || !hasDelivery)
+            state.announcement && state.announcement.active && (!state.adAccepted || !hasHandle || !hasValidId)
           );
           try {
             const ai = document.getElementById("entryAddressInput"), pi = document.getElementById("entryPhoneInput");
