@@ -3348,7 +3348,7 @@
           "</div>" +
           '<div style="display:flex;gap:6px;align-items:center;justify-content:center;margin:6px 0;"><button type="button" class="btn btn-secondary btn-sm" id="bulkPrev">◀</button><span style="font-size:12px;">صفحة ' + page + " / " + pages + '</span><button type="button" class="btn btn-secondary btn-sm" id="bulkNext">▶</button></div>' +
           '<div class="form-row-2"><select id="bulkCat" class="select-field"><option value="">— بدون قسم —</option>' +
-          (state.categories || []).map(function (c) { return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.name) + "</option>"; }).join("") +
+          catOptionsHtml("", "") +
           '</select><button type="button" class="btn btn-primary btn-sm" id="bulkSetCat">📂 انقل المحدد للقسم</button></div>' +
           '<div class="form-row-2"><input type="number" min="0" id="bulkPrice" class="input-field" placeholder="السعر بالنجوم" /><button type="button" class="btn btn-primary btn-sm" id="bulkSetPrice">⭐ حدد السعر للمحدد</button></div>' +
           '<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-success btn-sm" id="bulkShow">👁️ إظهار</button><button type="button" class="btn btn-secondary btn-sm" id="bulkHide">🙈 إخفاء</button><button type="button" class="btn btn-danger btn-sm" id="bulkDelete">🗑️ حذف المحدد</button></div>' +
@@ -4239,7 +4239,7 @@
 
         const heroImgSrc = s.heroImageUrl || getDefaultLoloBagSvgDataUrl();
 
-        const categories = state.categories || [];
+        const categories = (state.categories || []).filter(function (c) { return !catParentOf(c); });
         const categoriesHtml =
           categories.length === 0
             ? '<div class="empty-box">' +
@@ -4260,9 +4260,11 @@
                   const isPaid = cat.accessType === "PAID" && (Number(cat.priceStars) || 0) > 0;
                   const unlocked = !isPaid || hasActiveCategorySubscription(cat.id);
                   const cycleText = cat.billingCycle === "YEARLY" ? "سنوي" : "شهري";
-                  const count = (cat.productIds || []).filter(function (id) {
-                    return (state.products || []).some(function (p) { return p.id === id; });
+                  const dIds = catDescendantIds(cat.id);
+                  const count = (state.products || []).filter(function (p) {
+                    return !p.hidden && Object.keys(dIds).some(function (cid) { const cc = catById(cid); return p.categoryId === cid || (cc && (cc.productIds || []).indexOf(p.id) !== -1); });
                   }).length;
+                  const subN = catChildren(cat.id).length;
                   return (
                     '<div class="category-card" data-open-cat="' +
                     escapeHtml(cat.id) +
@@ -4278,7 +4280,7 @@
                     "</div>" +
                     '<div class="category-meta"><span>' +
                     count +
-                    " منتجات • 👁️ " + fmtCount(cat.views) + " • ❤️ " + fmtCount(cat.likes) + "</span>" +
+                    " منتجات" + (subN ? " • 📂 " + subN + " أقسام فرعية" : "") + " • 👁️ " + fmtCount(cat.views) + " • ❤️ " + fmtCount(cat.likes) + "</span>" +
                     (isPaid
                       ? '<span class="badge badge-star">' +
                         Number(cat.priceStars) +
@@ -4434,20 +4436,7 @@
 
         document.querySelectorAll("[data-open-cat]").forEach(function (card) {
           card.addEventListener("click", function () {
-            const catId = card.getAttribute("data-open-cat");
-            const cat = (state.categories || []).find(function (c) {
-              return c.id === catId;
-            });
-            if (!cat) return;
-            const isPaid = cat.accessType === "PAID" && (Number(cat.priceStars) || 0) > 0;
-            if (isPaid && !hasActiveCategorySubscription(cat.id)) {
-              openCategorySubscriptionModal(cat);
-              return;
-            }
-            state.ui.storeCategoryFilter = cat.id;
-            state.activeTab = "store";
-            saveState();
-            renderCurrentView();
+            openCategoryById(card.getAttribute("data-open-cat"));
           });
         });
       }
@@ -4464,14 +4453,11 @@
           if (p.hidden) return false;
           if ((Number(state.ui.budget) || 0) > 0 && (Number(p.priceStars) || 0) > Number(state.ui.budget)) return false;
           if (selectedCatId !== "ALL") {
-            const cat = (state.categories || []).find(function (c) {
-              return c.id === selectedCatId;
+            const dIds = catDescendantIds(selectedCatId);
+            const matchesCat = Object.keys(dIds).some(function (cid) {
+              const cc = catById(cid);
+              return p.categoryId === cid || (cc && Array.isArray(cc.productIds) && cc.productIds.indexOf(p.id) !== -1);
             });
-            const assigned = cat && Array.isArray(cat.productIds) ? cat.productIds : [];
-            const matchesCat =
-              assigned.length > 0
-                ? assigned.indexOf(p.id) !== -1 || p.categoryId === selectedCatId
-                : p.categoryId === selectedCatId;
             if (!matchesCat) return false;
           }
           if (searchTerm) {
@@ -4496,19 +4482,7 @@
           '<option value="ALL"' +
           (selectedCatId === "ALL" ? " selected" : "") +
           ">كل الأقسام</option>" +
-          (state.categories || [])
-            .map(function (c) {
-              return (
-                '<option value="' +
-                escapeHtml(c.id) +
-                '"' +
-                (selectedCatId === c.id ? " selected" : "") +
-                ">" +
-                escapeHtml(c.name) +
-                "</option>"
-              );
-            })
-            .join("");
+          catOptionsHtml(selectedCatId, "");
 
         const limKey = selectedCatId + "|" + searchTerm + "|" + sortMode + "|" + (Number(state.ui.budget) || 0);
         if (state.ui.storeLimitKey !== limKey) { state.ui.storeLimitKey = limKey; state.ui.storeLimit = 24; }
@@ -4646,6 +4620,7 @@
           ">الأعلى نجوماً ⭐</option>" +
           "</select>" +
           "</div>" +
+          subCatBarHtml(selectedCatId) +
           "</section>" +
           "<section>" +
           productsHtml +
@@ -6746,12 +6721,7 @@
             '<button type="button" class="btn btn-success btn-block" id="admSaveInterfaceBtn">💾 حفظ وتطبيق تعديلات الواجهة فوراً</button>';
         } else if (sec === "products") {
           const catSelect =
-            '<option value="">بدون قسم محدد</option>' +
-            (state.categories || [])
-              .map(function (c) {
-                return '<option value="' + escapeHtml(c.id) + '">' + escapeHtml(c.name) + "</option>";
-              })
-              .join("");
+            '<option value="">بدون قسم محدد</option>' + catOptionsHtml("", "");
 
           const prodList =
             (state.products || []).length === 0
@@ -6847,14 +6817,14 @@
           const catList =
             (state.categories || []).length === 0
               ? '<div style="font-size:12px;color:#a7f3d0;">لا توجد أقسام بعد.</div>'
-              : (state.categories || [])
+              : catsOrdered()
                   .map(function (c) {
                     const cycleAr = c.billingCycle === "YEARLY" ? "سنوي" : "شهري";
                     return (
                       '<div class="list-record">' +
                       '<div style="display:flex;justify-content:space-between;align-items:center;">' +
                       "<strong>" +
-                      escapeHtml(c.name) +
+                      (catParentOf(c) ? "↳ " : "") + escapeHtml(catPathName(c)) +
                       "</strong>" +
                       '<span class="badge ' +
                       (c.accessType === "PAID" ? "badge-star" : "badge-free") +
@@ -6869,6 +6839,7 @@
                       '<div class="form-row-2" style="margin-top:6px;">' +
                       '<div><label class="field-label">👁️ المشاهدات</label><input type="number" min="0" class="input-field" id="admCV_' + escapeHtml(c.id) + '" value="' + Number(c.views || 0) + '" /></div>' +
                       '<div><label class="field-label">❤️ الإعجابات</label><input type="number" min="0" class="input-field" id="admCL_' + escapeHtml(c.id) + '" value="' + Number(c.likes || 0) + '" /></div></div>' +
+                      '<div style="margin-top:6px;"><label class="field-label">📂 نقل هذا القسم داخل قسم آخر</label><select class="select-field" data-adm-cat-parent="' + escapeHtml(c.id) + '"><option value="">قسم رئيسي (بدون أب)</option>' + catOptionsHtml(catParentOf(c), c.id) + '</select></div>' +
                       '<div style="display:flex;gap:6px;margin-top:6px;">' +
                       '<button type="button" class="btn btn-warning btn-sm" data-adm-save-cat-stats="' + escapeHtml(c.id) + '">💾 حفظ الأرقام</button>' +
                       '<button type="button" class="btn btn-danger btn-sm" data-adm-del-cat="' +
@@ -6882,6 +6853,7 @@
           bodyHtml =
             '<strong style="font-size:14px;color:var(--admin-orange-bright);">إنشاء قسم جديد + صورة + اشتراك شهري أو سنوي</strong>' +
             '<div><label class="field-label">اسم القسم *</label><input type="text" id="admCatName" class="input-field" placeholder="مثال: قسم الحصريات" /></div>' +
+            '<div><label class="field-label">📂 داخل قسم (اختياري — اتركه فارغاً ليكون قسماً رئيسياً)</label><select id="admCatParent" class="select-field"><option value="">قسم رئيسي (بدون أب)</option>' + catOptionsHtml("", "") + '</select></div>' +
             '<div class="form-row-2">' +
             '<div><label class="field-label">نوع الدخول</label><select id="admCatAccess" class="select-field"><option value="FREE">مجاني</option><option value="PAID">مدفوع بالنجوم ⭐</option></select></div>' +
             '<div><label class="field-label">الدفع (شهري / سنوي)</label><select id="admCatCycle" class="select-field"><option value="MONTHLY">شهري</option><option value="YEARLY">سنوي</option></select></div>' +
@@ -7840,6 +7812,7 @@
 
             state.categories.push({
               id: "cat-" + Date.now(),
+              parentId: document.getElementById("admCatParent")?.value || "",
               name: name,
               accessType: accessType,
               billingCycle: billingCycle,
@@ -7856,10 +7829,23 @@
           });
         }
 
+        document.querySelectorAll("[data-adm-cat-parent]").forEach(function (sel) {
+          sel.addEventListener("change", function () {
+            if (!requireOwner()) return;
+            const c = catById(sel.getAttribute("data-adm-cat-parent"));
+            if (!c) return;
+            c.parentId = sel.value || "";
+            saveState(); showToast("تم نقل القسم ✅", "success"); renderCurrentView();
+          });
+        });
+
         document.querySelectorAll("[data-adm-del-cat]").forEach(function (btn) {
           btn.addEventListener("click", function () {
             if (!requireOwner()) return;
             const cid = btn.getAttribute("data-adm-del-cat");
+            const delCat = catById(cid);
+            const up = delCat ? catParentOf(delCat) : "";
+            (state.categories || []).forEach(function (c) { if (c.parentId === cid) c.parentId = up; });
             state.categories = (state.categories || []).filter(function (c) {
               return c.id !== cid;
             });
@@ -8933,6 +8919,8 @@
       document.addEventListener("click", function (e) {
         const t = e.target;
         if (!t || !t.closest) return;
+        const sc = t.closest("[data-sub-cat]");
+        if (sc) { e.preventDefault(); openCategoryById(sc.getAttribute("data-sub-cat")); return; }
         const b = t.closest("[data-prod-detail]");
         if (b) { e.preventDefault(); openProductDetail(b.getAttribute("data-prod-detail")); return; }
         const card = t.closest(".product-card");
@@ -8957,6 +8945,60 @@
           state.currentUser.address = a; state.currentUser.phone = ph;
           saveState(); closeActionModal(); showToast("تم حفظ بيانات التوصيل ✅", "success"); renderCurrentView();
         });
+      }
+      /* ===== أقسام داخل أقسام ===== */
+      function catById(id) { return (state.categories || []).find(function (c) { return c.id === id; }); }
+      function catParentOf(c) { return c && c.parentId && c.parentId !== c.id && catById(c.parentId) ? c.parentId : ""; }
+      function catChildren(id) { return (state.categories || []).filter(function (c) { return catParentOf(c) === id; }); }
+      function catDescendantIds(id) {
+        const out = {}; out[id] = true;
+        (function walk(x, d) { if (d > 6) return; catChildren(x).forEach(function (c) { if (!out[c.id]) { out[c.id] = true; walk(c.id, d + 1); } }); })(id, 0);
+        return out;
+      }
+      function catPathName(c) {
+        const parts = []; let cur = c, n = 0;
+        while (cur && n++ < 6) { parts.unshift(cur.name); cur = catById(catParentOf(cur)); }
+        return parts.join(" ‹ ");
+      }
+      function catsOrdered() {
+        const out = [];
+        (function walk(pid, d) {
+          (state.categories || []).filter(function (c) { return catParentOf(c) === pid; }).forEach(function (c) {
+            if (out.indexOf(c) !== -1 || d > 6) return; out.push(c); walk(c.id, d + 1);
+          });
+        })("", 0);
+        (state.categories || []).forEach(function (c) { if (out.indexOf(c) === -1) out.push(c); });
+        return out;
+      }
+      function catOptionsHtml(selected, excludeId) {
+        const bad = excludeId ? catDescendantIds(excludeId) : {};
+        return catsOrdered().filter(function (c) { return !bad[c.id]; }).map(function (c) {
+          return '<option value="' + escapeHtml(c.id) + '"' + (selected === c.id ? " selected" : "") + ">" + escapeHtml(catPathName(c)) + "</option>";
+        }).join("");
+      }
+      function subCatBarHtml(selId) {
+        if (!selId || selId === "ALL") return "";
+        const cur = catById(selId); if (!cur) return "";
+        const kids = catChildren(selId);
+        const par = catById(catParentOf(cur));
+        if (!kids.length && !par) return "";
+        let h = '<div style="margin-top:10px;">';
+        if (par) h += '<button type="button" class="btn btn-secondary btn-sm" data-sub-cat="' + escapeHtml(par.id) + '" style="margin-bottom:6px;">⬅️ رجوع إلى ' + escapeHtml(par.name) + "</button>";
+        if (kids.length) {
+          h += '<div style="font-size:12px;font-weight:800;margin-bottom:6px;">📂 الأقسام داخل «' + escapeHtml(cur.name) + '»:</div><div style="display:flex;flex-wrap:wrap;gap:6px;">' +
+            kids.map(function (k) { return '<button type="button" class="btn btn-secondary btn-sm" data-sub-cat="' + escapeHtml(k.id) + '">' + (k.imageUrl ? "" : "📁 ") + escapeHtml(k.name) + "</button>"; }).join("") + "</div>";
+        }
+        return h + "</div>";
+      }
+      function openCategoryById(catId) {
+        const cat = catById(catId);
+        if (!cat) return;
+        const isPaid = cat.accessType === "PAID" && (Number(cat.priceStars) || 0) > 0;
+        if (isPaid && !hasActiveCategorySubscription(cat.id)) { openCategorySubscriptionModal(cat); return; }
+        state.ui.storeCategoryFilter = cat.id;
+        state.activeTab = "store";
+        saveState();
+        renderCurrentView();
       }
       function cartKey(c) { return String(c.productId) + "|" + String(c.size || ""); }
 
