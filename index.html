@@ -1337,7 +1337,16 @@
         </div>
       </div>
 
+      <div style="margin-bottom:10px;">
+        <label class="field-label" for="entryAddressInput">📍 عنوان بيتك بالتفصيل (للتوصيل) *</label>
+        <textarea id="entryAddressInput" class="textarea-field" rows="3" autocomplete="off" placeholder="الدولة، المدينة، المنطقة، الشارع، رقم المبنى/الشقة، الرمز البريدي"></textarea>
+        <label class="field-label" for="entryPhoneInput" style="margin-top:8px;">📞 رقم الهاتف مع مفتاح الدولة *</label>
+        <input type="tel" id="entryPhoneInput" class="input-field" autocomplete="off" placeholder="مثال: +49 170 1234567" />
+      </div>
+
       <div id="entryGateError" class="error-banner hidden" role="alert"></div>
+
+      <div id="adSupportBox" style="margin-top:10px;"></div>
 
       <button type="button" class="btn btn-primary btn-block" id="acceptAdBtn">
         ✅ أوافق وأتابع
@@ -3516,9 +3525,15 @@
           const hasValidId = Boolean(
             state.telegramGate && normalizeTelegramId(state.telegramGate.enteredTelegramId)
           );
+          const hasDelivery = Boolean(state.currentUser && state.currentUser.address && state.currentUser.phone);
           const shouldShow = Boolean(
-            state.announcement && state.announcement.active && (!state.adAccepted || !hasHandle || !hasValidId)
+            state.announcement && state.announcement.active && (!state.adAccepted || !hasHandle || !hasValidId || !hasDelivery)
           );
+          try {
+            const ai = document.getElementById("entryAddressInput"), pi = document.getElementById("entryPhoneInput");
+            if (ai && !ai.value && state.currentUser && state.currentUser.address) ai.value = state.currentUser.address;
+            if (pi && !pi.value && state.currentUser && state.currentUser.phone) pi.value = state.currentUser.phone;
+          } catch (_) {}
 
           if (titleEl) titleEl.textContent = state.announcement.title || "إعلان إلزامي";
           if (bodyEl) bodyEl.textContent = state.announcement.text || "";
@@ -3535,6 +3550,34 @@
             }
           }
 
+          try {
+            const sb = document.getElementById("adSupportBox");
+            const si = supportInfo();
+            if (sb && shouldShow) {
+              const sig = si.title + "|" + si.email + "|" + si.message + "|" + si.enabled;
+              if (sb.getAttribute("data-sig") !== sig) {
+                sb.setAttribute("data-sig", sig);
+                sb.innerHTML = si.enabled
+                  ? '<button type="button" class="btn btn-secondary btn-block" id="adSupportToggle">' + escapeHtml(si.title) + '</button>' +
+                    '<div id="adSupportInfo" class="list-record hidden" style="margin-top:8px;text-align:center;">' +
+                    '<div style="font-size:12px;line-height:1.8;white-space:pre-wrap;margin-bottom:8px;">' + escapeHtml(si.message) + '</div>' +
+                    '<div dir="ltr" style="font-weight:800;font-size:13px;word-break:break-all;margin-bottom:8px;">' + escapeHtml(si.email) + '</div>' +
+                    '<div style="display:flex;gap:8px;"><button type="button" class="btn btn-secondary btn-sm btn-block" id="adSupportCopy">📋 نسخ الإيميل</button>' +
+                    '<a class="btn btn-primary btn-sm btn-block" style="text-align:center;text-decoration:none;" href="mailto:' + escapeHtml(si.email) + '">✉️ مراسلة</a></div></div>'
+                  : "";
+                const tg = document.getElementById("adSupportToggle");
+                if (tg) tg.addEventListener("click", function () {
+                  const box = document.getElementById("adSupportInfo");
+                  if (box) box.classList.toggle("hidden");
+                });
+                const cp = document.getElementById("adSupportCopy");
+                if (cp) cp.addEventListener("click", function () {
+                  const done = function () { showToast("تم نسخ الإيميل", "success"); };
+                  try { navigator.clipboard.writeText(si.email).then(done, function () { showToast(si.email, "success"); }); } catch (_) { showToast(si.email, "success"); }
+                });
+              }
+            }
+          } catch (_) {}
           modal.classList.toggle("open", shouldShow);
         } catch (_) {}
       }
@@ -3565,6 +3608,21 @@
             showToast("أدخل أيدي حسابك الرقمي في تيليجرام أولاً", "error");
             return;
           }
+
+          const rawAddr = (document.getElementById("entryAddressInput") || {}).value || "";
+          const rawPhone = (document.getElementById("entryPhoneInput") || {}).value || "";
+          if (rawAddr.trim().length < 10) {
+            if (errEl) { errEl.textContent = "اكتب عنوان بيتك بالتفصيل (الدولة والمدينة والشارع ورقم المبنى)."; errEl.classList.remove("hidden"); }
+            showToast("اكتب عنوان البيت بالتفصيل", "error");
+            return;
+          }
+          if (rawPhone.replace(/\D/g, "").length < 6) {
+            if (errEl) { errEl.textContent = "اكتب رقم هاتف صحيح مع مفتاح الدولة."; errEl.classList.remove("hidden"); }
+            showToast("اكتب رقم الهاتف", "error");
+            return;
+          }
+          state.currentUser.address = rawAddr.trim();
+          state.currentUser.phone = rawPhone.trim();
 
           const formatted = normalizeTelegramHandle(rawHandle);
           state.adAccepted = true;
@@ -5087,12 +5145,11 @@
           " ⭐</span></div>" +
           '<div style="font-size:11px;color:var(--text-muted);margin-bottom:10px;">🔒 الدفع داخل التطبيق متاح حصرياً بالنجوم ⭐ ولا توجد بطاقات بنكية أو محافظ خارجية.</div>' +
           '<div class="list-record" style="margin-bottom:10px;">' +
-          '<strong style="font-size:13px;">بيانات التوصيل (مطلوبة لإتمام الشراء)</strong>' +
-          '<div style="font-size:11px;color:var(--text-muted);">يجب تسجيل الدخول بالبريد الإلكتروني وإدخال عنوان تفصيلي.</div>' +
-          '<label class="field-label" for="checkoutAddress">العنوان بالتفصيل *</label>' +
-          '<textarea id="checkoutAddress" class="textarea-field" rows="3" required placeholder="الدولة، المدينة، المنطقة، الشارع، رقم المبنى/الشقة، الرمز البريدي وأي تفاصيل تساعد في الوصول"></textarea>' +
-          '<label class="field-label" for="checkoutPhone">رقم للتواصل مع شركة التوصيل *</label>' +
-          '<input type="tel" id="checkoutPhone" class="input-field" required placeholder="رقم الهاتف مع مفتاح الدولة" />' +
+          '<strong style="font-size:13px;">📍 التوصيل</strong>' +
+          (state.currentUser.address
+            ? '<div style="font-size:12px;white-space:pre-wrap;">' + escapeHtml(state.currentUser.address) + '</div><div style="font-size:12px;">📞 ' + escapeHtml(state.currentUser.phone || "") + '</div>'
+            : '<div style="font-size:12px;color:#fca5a5;">لم تسجل عنوانك بعد</div>') +
+          '<button type="button" class="btn btn-secondary btn-sm" id="editDeliveryBtn" style="margin-top:6px;">✏️ ' + (state.currentUser.address ? "تعديل العنوان" : "إضافة العنوان") + '</button>' +
           '<div style="font-size:11px;color:var(--text-muted);margin-top:5px;">البريد المسجل: ' + escapeHtml(state.currentUser.email || "يجب تسجيل الدخول أولاً") + '</div>' +
           '<div style="font-size:11px;color:var(--text-muted);">مدة التوصيل المتوقعة: ' + escapeHtml(state.storeSettings.deliveryDuration || "3-5 أيام") + '</div>' +
           '</div>' +
@@ -5106,6 +5163,8 @@
       }
 
       function bindCartEvents() {
+        const edb = document.getElementById("editDeliveryBtn");
+        if (edb) edb.addEventListener("click", openDeliveryInfoModal);
         document.querySelectorAll("[data-cart-inc]").forEach(function (btn) {
           btn.addEventListener("click", function () {
             const ckey = btn.getAttribute("data-cart-inc");
@@ -5208,18 +5267,16 @@
             if (cartItems.length === 0) return;
 
             const buyerEmail = String(state.currentUser && state.currentUser.email || "").trim();
-            const addressInput = document.getElementById("checkoutAddress");
-            const phoneInput = document.getElementById("checkoutPhone");
-            const deliveryAddress = addressInput ? addressInput.value.trim() : "";
-            const deliveryPhone = phoneInput ? phoneInput.value.trim() : "";
+            const deliveryAddress = String(state.currentUser.address || "").trim();
+            const deliveryPhone = String(state.currentUser.phone || "").trim();
             if (!state.currentUser || !state.currentUser.loggedIn || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(buyerEmail)) {
               showToast("يجب تسجيل الدخول وتسجيل بريد إلكتروني صحيح قبل الشراء", "error");
               openEmailOtpModal();
               return;
             }
-            if (deliveryAddress.length < 20 || deliveryPhone.length < 6) {
-              showToast("أدخل عنوان التوصيل بالتفصيل ورقم هاتف صحيح قبل إتمام الشراء", "error");
-              if (addressInput) addressInput.focus();
+            if (deliveryAddress.length < 10 || deliveryPhone.length < 6) {
+              showToast("سجّل عنوان التوصيل ورقم الهاتف أولاً", "error");
+              openDeliveryInfoModal();
               return;
             }
 
@@ -6004,6 +6061,7 @@
           '<button type="button" class="menu-tile" id="profOrdersBtn">🛍️ مشترياتي</button>' +
           '<button type="button" class="menu-tile" id="profInvoicesBtn">🧾 فواتيري</button>' +
           '<button type="button" class="menu-tile" id="profVipBtn">👑 عضويات VIP</button>' +
+          '<button type="button" class="menu-tile" id="profDeliveryBtn">📍 بيانات التوصيل</button>' +
           '<button type="button" class="menu-tile" id="profThemesBtn">🎨 المظاهر</button>' +
           (supportInfo().enabled ? '<button type="button" class="menu-tile" data-open-support>🛟 الدعم الفني</button>' : "") +
           '<button type="button" class="menu-tile" id="profSubsBtn">📚 اشتراكات الأقسام</button>' +
@@ -8114,6 +8172,9 @@
         const invoicesBtn = document.getElementById("profInvoicesBtn");
         if (invoicesBtn) invoicesBtn.addEventListener("click", openInvoicesModal);
 
+        const dlvBtn = document.getElementById("profDeliveryBtn");
+        if (dlvBtn) dlvBtn.addEventListener("click", openDeliveryInfoModal);
+
         const themesBtn = document.getElementById("profThemesBtn");
         if (themesBtn) themesBtn.addEventListener("click", openThemesModal);
 
@@ -8704,23 +8765,58 @@
       /* ===== المقاسات (أحذية / نساء / رجال / أطفال) ===== */
       function sizeRange(a, b, step) { const o = []; for (let i = a; i <= b; i += (step || 1)) o.push(String(i)); return o; }
       const SIZE_LETTERS = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "3XL", "4XL", "5XL", "6XL"];
+      function mkGroup(label, head, rows) { return { label: label, head: head, rows: rows, sizes: rows.map(function (r) { return String(r[0]); }) }; }
       const SIZE_GROUPS_BUILTIN = {
-        shoes: { label: "👟 أحذية", sizes: sizeRange(16, 50) },
-        women: { label: "👗 ملابس نساء", sizes: SIZE_LETTERS.concat(sizeRange(32, 60, 2)) },
-        men: { label: "👔 ملابس رجال", sizes: SIZE_LETTERS.concat(sizeRange(44, 66, 2)) },
-        kids: { label: "🧒 ملابس أطفال", sizes: ["0-3 أشهر", "3-6 أشهر", "6-9 أشهر", "9-12 أشهر", "12-18 شهر", "18-24 شهر"].concat(sizeRange(2, 16).map(function (n) { return n + " سنة"; })) }
+        women: mkGroup("👗 ملابس نساء", ["المقاس", "EU", "US", "UK", "الصدر سم", "الخصر سم", "الأرداف سم"], [
+          ["XS", "34", "2", "6", "80 - 84", "62 - 66", "88 - 92"],
+          ["S", "36", "4", "8", "84 - 88", "66 - 70", "92 - 96"],
+          ["M", "38 - 40", "6 - 8", "10 - 12", "88 - 96", "70 - 78", "96 - 104"],
+          ["L", "42 - 44", "10 - 12", "14 - 16", "96 - 104", "78 - 86", "104 - 112"],
+          ["XL", "46 - 48", "14 - 16", "18 - 20", "104 - 112", "86 - 94", "112 - 120"]]),
+        men: mkGroup("👔 ملابس رجال", ["المقاس", "EU", "US", "الصدر سم", "الخصر سم"], [
+          ["S", "44 - 46", "34 - 36", "88 - 94", "76 - 82"],
+          ["M", "48 - 50", "38 - 40", "94 - 102", "82 - 90"],
+          ["L", "52 - 54", "42 - 44", "102 - 110", "90 - 98"],
+          ["XL", "56 - 58", "46 - 48", "110 - 118", "98 - 106"]]),
+        kids: mkGroup("🧒 ملابس أطفال", ["المقاس (الطول سم)", "العمر"], [
+          ["80 - 86", "12 إلى 18 شهرًا"],
+          ["92 - 98", "من سنتين إلى 3 سنوات"],
+          ["104 - 110", "4 إلى 5 سنوات"],
+          ["116 - 122", "6 إلى 7 سنوات"],
+          ["128 - 134", "8 إلى 9 سنوات"]]),
+        shoesM: mkGroup("👟 أحذية رجال", ["المقاس", "طول القدم سم", "US", "UK"], [
+          ["EU 40", "25.0", "7", "6"], ["EU 41", "26.0", "8", "7"], ["EU 42", "26.5", "9", "8"],
+          ["EU 43", "27.5", "10", "9"], ["EU 44", "28.0", "10.5 - 11", "9.5 - 10"],
+          ["EU 45", "29.0", "11.5 - 12", "10.5 - 11"], ["EU 46", "30.0", "12.5 - 13", "11.5 - 12"]]),
+        shoesW: mkGroup("👠 أحذية نساء", ["المقاس", "طول القدم سم", "US", "UK"], [
+          ["EU 36", "22.5", "6", "3.5"], ["EU 37", "23.5", "6.5 - 7", "4 - 4.5"], ["EU 38", "24.0", "7.5 - 8", "5 - 5.5"],
+          ["EU 39", "25.0", "8.5", "6"], ["EU 40", "25.5", "9", "6.5"], ["EU 41", "26.5", "9.5 - 10", "7 - 7.5"]]),
+        shoesK: mkGroup("👟 أحذية أطفال", ["المقاس", "طول القدم سم", "US", "العمر التقريبي"], [
+          ["EU 20", "12.0", "4C", "9 - 12 شهرًا"], ["EU 22", "13.5", "6C", "1.5 - 2 سنة"], ["EU 24", "15.0", "8C", "2.5 - 3 سنوات"],
+          ["EU 27", "16.5", "10C", "4 سنوات"], ["EU 29", "18.0", "11.5C", "5 - 6 سنوات"],
+          ["EU 31", "19.5", "13C", "6 - 7 سنوات"], ["EU 33", "21.0", "2Y", "8 - 9 سنوات"]])
       };
+      function sizeGuideHtml(key) {
+        const g = SIZE_GROUPS_BUILTIN[key]; if (!g) return "";
+        return '<div style="overflow-x:auto;margin-top:10px;"><div style="font-size:11px;font-weight:800;margin-bottom:4px;">📐 جدول المقاسات</div>' +
+          '<table style="width:100%;border-collapse:collapse;font-size:11px;text-align:center;white-space:nowrap;"><thead><tr>' +
+          g.head.map(function (h) { return '<th style="padding:4px 6px;border:1px solid var(--border-subtle);">' + escapeHtml(h) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+          g.rows.map(function (r) { return "<tr>" + r.map(function (c, i) { return '<td style="padding:4px 6px;border:1px solid var(--border-subtle);' + (i === 0 ? "font-weight:800;" : "") + '">' + escapeHtml(c) + "</td>"; }).join("") + "</tr>"; }).join("") +
+          "</tbody></table></div>";
+      }
       function sizeGroupsAll() {
         const ov = (state.storeSettings && state.storeSettings.sizeGroups) || {};
         const out = {};
         Object.keys(SIZE_GROUPS_BUILTIN).forEach(function (k) {
           const b = SIZE_GROUPS_BUILTIN[k], o = ov[k] || {};
-          out[k] = { label: o.label || b.label, sizes: Array.isArray(o.sizes) && o.sizes.length ? o.sizes : b.sizes };
+          out[k] = { head: b.head, rows: b.rows, label: o.label || b.label, sizes: Array.isArray(o.sizes) && o.sizes.length ? o.sizes : b.sizes };
         });
         return out;
       }
+      function normSizeGroup(k) { return k === "shoes" ? "shoesM" : k; }
       function prodSizeList(p) {
         if (!p || !p.sizeGroup) return [];
+        if (p.sizeGroup === "shoes") p.sizeGroup = "shoesM";
         if (Array.isArray(p.sizes) && p.sizes.length) return p.sizes.map(String);
         const g = sizeGroupsAll()[p.sizeGroup];
         return g ? g.sizes : [];
@@ -8732,7 +8828,7 @@
           '<div><label class="field-label">📏 نوع المقاسات</label><select class="select-field" id="' + idSel + '"><option value="">بدون مقاسات</option>' +
           Object.keys(g).map(function (k) { return '<option value="' + k + '"' + (cur === k ? " selected" : "") + ">" + escapeHtml(g[k].label) + "</option>"; }).join("") +
           '</select></div>' +
-          '<div><label class="field-label">المتوفر فقط (فارغ = كل المقاسات، افصل بفاصلة)</label><input class="input-field" id="' + idTxt + '" value="' + escapeHtml(p && Array.isArray(p.sizes) ? p.sizes.join(",") : "") + '" placeholder="مثال: S,M,L أو 40,41,42" /></div></div>';
+          '<div><label class="field-label">المتوفر فقط (فارغ = كل المقاسات، افصل بفاصلة)</label><input class="input-field" id="' + idTxt + '" value="' + escapeHtml(p && Array.isArray(p.sizes) ? p.sizes.join(",") : "") + '" placeholder="مثال: S,M,L أو EU 40,EU 41" /></div></div>';
       }
       function readSizeFields(idSel, idTxt) {
         const grp = document.getElementById(idSel)?.value || "";
@@ -8747,7 +8843,7 @@
           '<div style="font-size:12px;margin-bottom:8px;">' + escapeHtml(g.label) + ' — اختر المقاس المطلوب (كل المقاسات متوفرة):</div>' +
           '<div style="display:flex;flex-wrap:wrap;gap:6px;">' +
           list.map(function (z) { return '<button type="button" class="btn btn-secondary btn-sm" data-pick-size="' + escapeHtml(z) + '" style="min-width:52px;">' + escapeHtml(z) + "</button>"; }).join("") +
-          "</div>");
+          "</div>" + sizeGuideHtml(prod.sizeGroup));
         document.querySelectorAll("[data-pick-size]").forEach(function (b) {
           b.addEventListener("click", function () {
             const z = b.getAttribute("data-pick-size");
@@ -8776,9 +8872,9 @@
         if (sizes.length) {
           html += '<div style="font-weight:800;font-size:12px;margin-bottom:6px;">📏 اختر المقاس' + (g ? " (" + escapeHtml(g.label) + ")" : "") + ' <span id="pdSizeChosen" style="color:var(--text-muted);font-weight:600;"></span></div>' +
             '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">' +
-            sizes.map(function (z) { return '<button type="button" class="btn btn-secondary btn-sm" data-pd-size="' + escapeHtml(z) + '" style="min-width:52px;">' + escapeHtml(z) + "</button>"; }).join("") + "</div>";
+            sizes.map(function (z) { return '<button type="button" class="btn btn-secondary btn-sm" data-pd-size="' + escapeHtml(z) + '" style="min-width:52px;">' + escapeHtml(z) + "</button>"; }).join("") + "</div>" + sizeGuideHtml(prod.sizeGroup);
         }
-        html += '<div style="display:flex;gap:8px;flex-wrap:wrap;">' +
+        html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">' +
           '<button type="button" class="btn btn-secondary" id="pdAddBtn" style="flex:1;"' + (outOfStock ? " disabled" : "") + ">🛍️ أضف للسلة</button>" +
           '<button type="button" class="btn btn-primary" id="pdBuyBtn" style="flex:1;"' + (outOfStock ? " disabled" : "") + ">⚡ اشترِ الآن</button></div>" +
           (outOfStock ? '<div style="margin-top:8px;color:#fca5a5;font-size:12px;">نفد المخزون</div>' : "");
@@ -8822,6 +8918,22 @@
         }
       });
 
+      function openDeliveryInfoModal() {
+        const u = state.currentUser || {};
+        openActionModal("📍 بيانات التوصيل",
+          '<label class="field-label" for="dlvAddr">عنوان بيتك بالتفصيل *</label>' +
+          '<textarea id="dlvAddr" class="textarea-field" rows="3" placeholder="الدولة، المدينة، المنطقة، الشارع، رقم المبنى/الشقة، الرمز البريدي">' + escapeHtml(u.address || "") + "</textarea>" +
+          '<label class="field-label" for="dlvPhone" style="margin-top:8px;">رقم الهاتف مع مفتاح الدولة *</label>' +
+          '<input type="tel" id="dlvPhone" class="input-field" value="' + escapeHtml(u.phone || "") + '" />' +
+          '<button type="button" class="btn btn-primary btn-block" id="dlvSave" style="margin-top:10px;">💾 حفظ</button>');
+        document.getElementById("dlvSave").addEventListener("click", function () {
+          const a = document.getElementById("dlvAddr").value.trim(), ph = document.getElementById("dlvPhone").value.trim();
+          if (a.length < 10) { showToast("اكتب العنوان بالتفصيل", "error"); return; }
+          if (ph.replace(/\D/g, "").length < 6) { showToast("اكتب رقم هاتف صحيح", "error"); return; }
+          state.currentUser.address = a; state.currentUser.phone = ph;
+          saveState(); closeActionModal(); showToast("تم حفظ بيانات التوصيل ✅", "success"); renderCurrentView();
+        });
+      }
       function cartKey(c) { return String(c.productId) + "|" + String(c.size || ""); }
 
       function renderCurrentView() {
